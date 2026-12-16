@@ -28,6 +28,20 @@ Le condizioni di sicurezza da cui il core dipende sono state verificate su un ka
 l'identità del chiamante, la NetworkPolicy che lascia parlare con l'API di kagent solo il core, i Secret in sola
 scrittura, la cifratura a riposo dei Secret.
 
+Il 2026-12-17 si è verificato anche come kagent versiona gli `Agent`, con un server MCP finto che registra ogni chiamata
+e l'identità della sessione:
+
+- ogni modifica di un `Agent` crea una **revisione immutabile, identificata dal contenuto**, che salva anche l'elenco
+  degli strumenti; lo stesso contenuto dà la stessa revisione;
+- **una sessione resta sulla revisione con cui è nata:** cambiati gli strumenti dell'`Agent`, la sessione aperta prima
+  vede e chiama solo i vecchi, una nuova solo i nuovi;
+- l'**API gRPC** di kagent (porta 8083) dice la revisione di una sessione (`SessionService/GetSession`,
+  `preparedRevision`); gli strumenti MCP della stessa API non la riportano, e nessuna API restituisce il contenuto di una
+  revisione passata;
+- una revisione non crea pod, si prepara in circa 20 s (2 s se esiste già) e kagent la cancella quando nessuno la usa;
+- kagent 1.1, in beta, aggiunge `UpgradeSession`, che sposta su richiesta una sessione inattiva a una revisione più
+  nuova.
+
 ## Vincoli non negoziabili
 
 1. **Il core è separato dalle interfacce.** Web, app per il telefono e altri client gli parlano solo con un'API
@@ -62,9 +76,14 @@ scrittura, la cifratura a riposo dei Secret.
   protocollo a mano è stato fatto nella prova, ma l'SDK segue le versioni del protocollo.
 - **Database: SQLAlchemy 2 con psycopg 3 e alembic.** SQLModel (Musizeer) lega tabelle e schemi dell'API, che qui
   vogliamo separati.
-- **kagent: httpx** verso l'API di Kubernetes (con il token del ServiceAccount) e verso l'API di kagent. Il client
-  ufficiale di Kubernetes è grande per le cinque risorse che servono; tutto sta in un modulo, `kompany.kagent`, dietro
-  un'interfaccia che le prove sostituiscono con un fake.
+- **Kubernetes: httpx** verso l'API di Kubernetes, con il token del ServiceAccount, per le poche risorse che il core
+  scrive (`Agent`, `RemoteMCPServer`, `EgressPolicy`, `SandboxTemplate`, `Secret`). Il client ufficiale è grande per
+  così poco.
+- **kagent: grpcio**, con il codice generato dai proto di kagent della versione installata. L'API vera di kagent è gRPC;
+  gli strumenti MCP che la riespongono tolgono dei campi, fra cui la revisione di una sessione.
+
+Kubernetes e kagent stanno in un modulo solo, `kompany.kagent`, dietro un'interfaccia che le prove sostituiscono con un
+fake.
 - **JWT: PyJWT** con le chiavi pubbliche dell'IdP di kagent (ES256), emittente e pubblico dichiarati in configurazione.
 
 ### Archivio nelle prove
@@ -112,6 +131,26 @@ quando. Una versione approvata non si cambia (trigger); ne vale una sola per org
 proposta e ogni approvazione è una voce del registro. L'esportazione su GitHub è un lavoro con stato persistito, che
 riprova con attesa crescente e si può ripetere senza effetti doppi.
 
+### Gli strumenti di una sessione: le revisioni di kagent
+
+Il core riammette ogni chiamata con gli stessi strumenti che kagent ha dato alla sessione. Le usa così:
+
+1. **Quando scrive un `Agent`,** il core aspetta che lo stato riporti la generazione scritta (`observedGeneration`) e
+   una revisione pronta (`latestSuccessfulRevision` uguale a `desiredRevision`). Poi salva nel suo database la coppia
+   revisione → strumenti, che non cambia più: la revisione è un'impronta del contenuto che il core stesso ha scritto.
+2. **Quando crea la sessione di un giro,** legge con `GetSession` la sua `preparedRevision` e la lega al giro.
+3. **A ogni chiamata** ammette solo gli strumenti di quella revisione. Una revisione che il core non ha registrato (un
+   `Agent` scritto da altri) fa rifiutare la chiamata con un codice d'errore.
+4. **Prima di ogni messaggio alla sessione** ne rilegge la revisione: se è cambiata, il giro si ferma con un errore. Il
+   core non chiede mai `UpgradeSession`, e la NetworkPolicy impedisce ad altri di chiederla.
+
+Le alternative scartate:
+
+- **`Agent` immutabili,** uno nuovo per ogni versione della policy: kagent fa già la stessa cosa al livello delle
+  revisioni, verificato. Si aggiungerebbero oggetti e una pulizia da scrivere, senza sicurezza in più.
+- **Fotografare l'`Agent` alla creazione della sessione:** fra lettura e creazione l'`Agent` può cambiare, e la
+  fotografia non lo vedrebbe. La revisione letta dalla sessione invece non sbaglia.
+
 ### L'accesso all'API
 
 Nella fase 2 c'è solo il proprietario. Al primo avvio, finché non esiste, il processo stampa una volta un link con un
@@ -146,6 +185,8 @@ ADR possono restare in italiano.
 - **Niente coda di lavori:** se un giorno i giri diventano tanti e brevi, si rivede con un ADR nuovo.
 - **httpx invece del client di Kubernetes:** qualche riga in più per autenticazione e risorse; in cambio una dipendenza
   piccola e un solo punto da sostituire nelle prove.
+- **gRPC verso kagent:** codice generato da rigenerare a ogni aggiornamento di kagent; in cambio i campi che servono,
+  con i loro tipi. Una prova confronta la versione dei proto con quella di kagent installata.
 - **Riscrivere in Python il core di ai-company:** si perde il codice Node che funziona; si tengono le sue regole e i
   suoi test come specifica.
 
@@ -157,6 +198,9 @@ In attesa di decisione.
 
 - Le prove hanno bisogno di Docker; nessuno strumento sulla macchina di chi sviluppa oltre a quello.
 - Ogni processo ha la sua immagine dalla stessa build e il suo `Service`; l'installazione (fase 6) li descrive.
+- Aggiornare kagent vuol dire rigenerare il codice gRPC e rifare la suite contro un kagent di prova.
+- Le coppie revisione → strumenti sono una tabella del core che cresce solo: servono anche a sapere, dal registro, quali
+  strumenti aveva un giro passato. È piccola: una riga per `Agent` scritto.
 - Il front end di ai-company, quando passa al core, parla solo con `/api/v1`.
 
 ## Piano della fase 2
@@ -179,5 +223,3 @@ Ogni passo è una PR su `dev`, con le sue prove.
    testo libero. Si decide al passo 2.3, partendo dallo statuto e dai permessi di ai-company.
 2. **La credenziale per l'esportazione su GitHub:** quale (un'app GitHub o un token a grana fine sul solo repository
    della policy) e dove la tiene il core. Si decide al passo 2.4.
-3. **La revisione dell'`Agent` di una sessione:** l'API di kagent non lo dice ancora in modo verificato. Serve al passo
-   2.6; finché non si sa, l'ammissione legge l'`Agent` al momento della creazione della sessione e lo salva con il giro.
