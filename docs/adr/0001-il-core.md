@@ -228,3 +228,15 @@ Ogni passo è una PR su `dev`, con le sue prove. I passi 2.3 e 2.4 aspettano le 
    testo libero. Si decide al passo 2.3, partendo dallo statuto e dai permessi di ai-company.
 2. **La credenziale per l'esportazione su GitHub:** quale (un'app GitHub o un token a grana fine sul solo repository
    della policy) e dove la tiene il core. Si decide al passo 2.4.
+
+## Modifiche
+
+### 2026-12-17: nomi dei moduli in inglese
+
+La forma del repository dava ai moduli nomi italiani, in contrasto con la regola «codice in inglese». Sossio ha scelto
+l'inglese: `config`, `storage` (archivio), `ledger` (registro), `org`, `access` (accesso), `kagent`, `runs` (giro),
+`api`, `mcp`. La direzione delle dipendenze resta quella descritta: `api`, `mcp` e `runs` usano `org`, `ledger` e
+`kagent`; questi usano `storage`.
+
+Sossio ha anche fissato l'ordine: dopo 2.1 e 2.2 si decide il formato della policy (2.3); i passi 2.5, 2.6 e 2.7, che
+hanno bisogno di sapere quali strumenti ha un agente in una fase, vengono dopo.
