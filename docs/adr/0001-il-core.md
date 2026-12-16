@@ -1,6 +1,6 @@
 # ADR 0001 — Il core: processi, archivio, API e prove
 
-- **Stato:** proposto il 2026-12-16
+- **Stato:** accettato il 2026-12-17 (proposto il 2026-12-16)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -192,7 +192,12 @@ ADR possono restare in italiano.
 
 ## Decisione
 
-In attesa di decisione.
+Accettato da Sossio il 2026-12-17: «Accetto l'adr però prima dei punti 2.3 e 2.4 dobbiamo prendere una decisione e non
+devono essere implementati prima. Per il punto 2.6 siamo pronti».
+
+- **I passi 2.3 e 2.4 non si implementano prima di una decisione:** il formato della policy e la credenziale per
+  l'esportazione su GitHub (domande aperte 1 e 2) si decidono prima, ognuno con la sua decisione scritta.
+- **Il passo 2.6 è pronto:** la revisione di una sessione è risolta (vedi «Gli strumenti di una sessione»).
 
 ## Conseguenze
 
@@ -205,7 +210,7 @@ In attesa di decisione.
 
 ## Piano della fase 2
 
-Ogni passo è una PR su `dev`, con le sue prove.
+Ogni passo è una PR su `dev`, con le sue prove. I passi 2.3 e 2.4 aspettano le loro decisioni (vedi «Decisione»).
 
 | Passo | Contenuto |
 |---|---|
