@@ -1,0 +1,52 @@
+# Il pacchetto .dmg dell'app per il Mac: `npm run prepara && npm run dist`.
+# Firma ad-hoc, senza Developer ID né notarizzazione; solo Apple Silicon (arm64).
+appId: it.bulletgroup.ai-company
+productName: ai-company
+
+directories:
+  output: dist
+
+# I file dell'app Electron (in app.asar). Il server e il build di web stanno
+# fuori, fra le risorse.
+files:
+  - package.json
+  - main.js
+  - preload-impostazioni.js
+  - lib/**
+  - pagine/**
+  - risorse/**
+
+# Preparate da scripts/prepara.mjs. Il server è una copia di app con le sue
+# dipendenze di produzione, e serve web/dist con lo stesso percorso relativo:
+# Resources/server/services → Resources/web/dist.
+extraResources:
+  - from: build/server
+    to: server
+  # electron-builder salta sempre la node_modules in cima a un `from`: le
+  # dipendenze del server vanno indicate a parte (le node_modules annidate
+  # dentro i pacchetti passano).
+  - from: build/server/node_modules
+    to: server/node_modules
+  - from: build/web
+    to: web
+
+# sqlite3 è N-API: niente ricompilazione per Electron. Il desktop non ha
+# dipendenze sue.
+npmRebuild: false
+
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  # Firma ad-hoc ("-"): il bundle ha una firma valida, senza un certificato.
+  # Con null la firma di Electron resta rotta dalle modifiche al bundle, e un
+  # Mac con Apple Silicon dice che l'app «è danneggiata».
+  identity: "-"
+  # Il runtime protetto serve solo alla notarizzazione; con la firma ad-hoc
+  # bloccherebbe il caricamento di framework e moduli nativi (niente Team ID).
+  hardenedRuntime: false
+  category: public.app-category.productivity
+  icon: risorse/icona.png
+
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}

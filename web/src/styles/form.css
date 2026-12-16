@@ -1,0 +1,678 @@
+/*
+ * Moduli a sezioni (bozza dettagli-A.html, §3–4): impostazioni
+ * dell'organizzazione, nuova organizzazione e modulo dell'agente. Un riquadro
+ * con le sezioni (titolo e spiegazione a sinistra, campo a destra), la barra
+ * «Rivedi e salva» ferma in fondo. Righe dei percorsi, etichette dei siti e
+ * delle skill, scelta dei plugin, interruttore «Attivo».
+ */
+
+.settings-page,
+.form-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.settings-page .page-head {
+	margin: 0;
+}
+
+.settings-page .page-title {
+	font-weight: 700;
+}
+
+.settings-page > .alert,
+.form-page > .alert {
+	margin: 0;
+}
+
+.sections-form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.form-alert {
+	margin: 0;
+}
+
+/* Il riquadro: le sezioni separate da una riga. */
+.box.sections {
+	display: flex;
+	flex-direction: column;
+}
+
+.sec {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr);
+	gap: 18px;
+	padding: 14px 0;
+	border-top: 1px solid var(--line);
+}
+
+.sec:first-child {
+	border-top: 0;
+}
+
+.sec-title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.sec-hint {
+	margin: 2px 0 0;
+	color: var(--mut);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.sec-field {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	min-width: 0;
+}
+
+.sec-empty {
+	margin: 0;
+}
+
+/* I campi come nella bozza: bordo chiaro, angoli da 8 px. */
+.sec .field {
+	padding: 7px 9px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	transition: border-color var(--t);
+}
+
+.sec .field:hover:not(:disabled) {
+	border-color: var(--line-strong);
+}
+
+.sec .field:disabled {
+	color: var(--mut);
+	background: var(--surf);
+}
+
+.sec textarea.field {
+	min-height: 70px;
+}
+
+/* Cartelle e credenziali: icona, percorso in monospazio, ✕ a destra. */
+.path-list {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.path-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	align-self: stretch;
+}
+
+.path-rows:empty {
+	display: none;
+}
+
+.path {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 4px 2px 9px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	font-family: var(--mono);
+	font-size: 12px;
+	transition: border-color var(--t);
+}
+
+.path:focus-within {
+	border-color: var(--pri-strong);
+	box-shadow: 0 0 0 1px var(--pri-strong);
+}
+
+/* Un campo di testo che va a capo: un percorso lungo si legge intero. */
+.path-input {
+	flex: 1;
+	min-width: 0;
+	padding: 4px 0;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: inherit;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.4;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	resize: none;
+}
+
+.path-x,
+.tag-x {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--mut);
+	cursor: pointer;
+	transition:
+		background-color var(--t),
+		color var(--t);
+}
+
+.path-x {
+	width: 22px;
+	height: 22px;
+}
+
+.path-x:hover,
+.tag-x:hover {
+	background: var(--soft);
+	color: var(--txt);
+}
+
+/* Etichette: i siti ammessi e le skill. */
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 7px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	min-width: 0;
+}
+
+.tags:has(.tags-input:focus-visible) {
+	border-color: var(--pri-strong);
+	box-shadow: 0 0 0 1px var(--pri-strong);
+}
+
+.tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	min-width: 0;
+	padding: 3px 6px 3px 9px;
+	border: 0;
+	border-radius: 6px;
+	background: var(--soft);
+	color: var(--txt);
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.tag-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.tag-x {
+	width: 18px;
+	height: 18px;
+}
+
+/* --mut-strong: --mut su --soft non arriva a 4,5. */
+.tag-more {
+	padding: 3px 9px;
+	color: var(--mut-strong);
+	cursor: pointer;
+	transition: background-color var(--t);
+}
+
+.tag-more:hover {
+	background: var(--line);
+}
+
+.tags-input {
+	flex: 1;
+	min-width: 120px;
+	padding: 3px 2px;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	font-size: 12px;
+}
+
+.tags-input::placeholder,
+.path-input::placeholder {
+	color: var(--mut);
+}
+
+/* Le skill: etichette da spuntare. La casella copre l'etichetta, invisibile. */
+.tag-check {
+	position: relative;
+	padding: 3px 9px;
+	cursor: pointer;
+	transition:
+		background-color var(--t),
+		color var(--t);
+}
+
+.tag-check input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.tag-check:hover {
+	background: var(--line);
+}
+
+.tag-check:has(input:focus-visible) {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+/* Spuntata: fondo verde acqua chiaro; il testo è --pri-strong (con --pri 3,6:1). */
+.tag-check.tag-on {
+	background: var(--sel);
+	color: var(--pri-strong);
+}
+
+.tag-note {
+	color: var(--warn);
+	font-family: var(--font);
+}
+
+.tag-on .tag-note {
+	color: var(--warn);
+}
+
+.skill-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.skill-group + .skill-group {
+	margin-top: 6px;
+}
+
+.skill-group-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.skill-group-name {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* La scelta dei plugin: un campo con la freccia, e sotto l'elenco. */
+.picker {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.picker-field {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.picker-value {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.picker-empty,
+.picker-arrow {
+	color: var(--mut);
+}
+
+.picker-arrow {
+	transition: transform var(--t);
+}
+
+.picker-field[aria-expanded="true"] .picker-arrow {
+	transform: rotate(180deg);
+}
+
+.picker-panel {
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+}
+
+.picker-panel[hidden] {
+	display: none;
+}
+
+.picker-hint {
+	margin: 0;
+	padding: 6px 8px;
+}
+
+.picker-option {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-height: 34px;
+	padding: 4px 8px;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: background-color var(--t);
+}
+
+.picker-option:hover {
+	background: var(--bg);
+}
+
+.picker-option input {
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	accent-color: var(--pri-strong);
+}
+
+.picker-note {
+	color: var(--warn);
+	font-size: 12px;
+}
+
+/* «Attivo»: l'etichetta verde della bozza, che si spunta. */
+.switch-chip {
+	position: relative;
+	display: inline-flex;
+	align-self: flex-start;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: 99px;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--t),
+		color var(--t);
+}
+
+.switch-chip input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.switch-chip:has(input:focus-visible) {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+.switch-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.switch-on {
+	background: var(--okbg);
+	color: var(--ok);
+}
+
+.switch-off {
+	background: var(--soft);
+	color: var(--mut-strong);
+}
+
+.switch-off .switch-dot {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* La barra in fondo: ferma in basso mentre si scorre il modulo. */
+.save-bar {
+	position: sticky;
+	bottom: 12px;
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	background: var(--surf);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	box-shadow: var(--sh);
+}
+
+.save-count {
+	flex: 1;
+	min-width: 0;
+	color: var(--mut);
+}
+
+.save-count:empty {
+	visibility: hidden;
+}
+
+/* «Elimina agente»: una sezione a parte, sotto il modulo. */
+.delete-box .sec-field {
+	align-items: flex-start;
+}
+
+.delete-box .btn.ghost.form-delete {
+	margin-left: 0;
+}
+
+.delete-box .alert {
+	margin: 0;
+	align-self: stretch;
+}
+
+/* «Elimina organizzazione»: il nome da riscrivere occupa tutta la riga. */
+.delete-org-label {
+	font-size: 13px;
+}
+
+.delete-org-field {
+	align-self: stretch;
+}
+
+.dialog-alert {
+	margin: 0;
+}
+
+/* Sul telefono: una colonna, bersagli di 44 px, campi a 16 px (niente zoom su iOS). */
+@media (max-width: 767px) {
+	.sec {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 8px;
+	}
+
+	.sec .field,
+	.path-input,
+	.tags-input {
+		font-size: 16px;
+	}
+
+	.sec input.field,
+	.picker-field {
+		min-height: 44px;
+	}
+
+	.path {
+		padding-right: 0;
+	}
+
+	.path-x {
+		width: 44px;
+		height: 44px;
+	}
+
+	.tag {
+		min-height: 44px;
+	}
+
+	.tag-x {
+		width: 32px;
+		height: 44px;
+		margin: 0 -4px 0 -2px;
+	}
+
+	.tags-input {
+		min-height: 44px;
+	}
+
+	.picker-option {
+		min-height: 44px;
+	}
+
+	.switch-chip {
+		min-height: 44px;
+		padding: 6px 14px;
+	}
+
+	.save-bar {
+		bottom: 8px;
+		padding: 8px 10px;
+	}
+
+	.save-count {
+		flex-basis: 100%;
+	}
+
+	.save-count:empty {
+		display: none;
+	}
+
+	.save-bar .btn {
+		flex: 1;
+	}
+}
+
+/* Le cartelle di un agente: il percorso, il permesso e, in scrittura, il ramo. */
+.access-row {
+	flex-wrap: wrap;
+}
+
+.access-perm,
+.access-branch {
+	flex: none;
+	padding: 3px 6px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surf);
+	color: inherit;
+	font: inherit;
+	font-size: 12px;
+}
+
+.access-branch {
+	width: 9em;
+	font-family: var(--mono);
+}
+
+/* I comandi per applicare: una riga intera sotto la cartella. */
+.access-apply {
+	flex: 1 0 100%;
+	min-width: 0;
+	padding: 4px 6px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surf);
+	color: inherit;
+	font-family: var(--mono);
+	font-size: 12px;
+	resize: vertical;
+}
+
+@media (max-width: 767px) {
+	.access-row .path-input {
+		flex-basis: calc(100% - 60px);
+	}
+
+	.access-perm,
+	.access-branch {
+		min-height: 44px;
+		font-size: 16px;
+	}
+
+	.access-branch {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.access-apply {
+		font-size: 16px;
+	}
+}
+
+/* In cima al modulo di un agente: «Attivo», in alto a destra. */
+.form-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--line);
+}
+
+.form-top + .sec {
+	border-top: 0;
+}
+
+.form-top-hint {
+	margin: 0;
+	color: var(--mut);
+	font-size: 12px;
+	text-align: right;
+}
+
+/* «Permessi»: una voce sopra l'altra, ognuna col suo nome e la sua spiegazione. */
+.perm-list {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.perm-item {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	min-width: 0;
+}
+
+.perm-item .hint {
+	margin: 0;
+}
+
+.perm-name {
+	font-size: 13px;
+	font-weight: 600;
+}

@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a1eded-b305-7490-98ec-b71c35d8d4ad"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"A: verde. B: errore di lettura: accesso non consentito. ORTENSIA-W402T"}}
+{"type":"turn.completed","usage":{"input_tokens":38927,"cached_input_tokens":34304,"cache_write_input_tokens":0,"output_tokens":184,"reasoning_output_tokens":0}}

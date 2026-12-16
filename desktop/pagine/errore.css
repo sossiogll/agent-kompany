@@ -1,0 +1,94 @@
+:root {
+	color-scheme: light dark;
+	--sfondo: #f6f5f2;
+	--testo: #1d1d1f;
+	--tenue: #5f5f63;
+	--bordo: #d8d6d0;
+	--riquadro: #ffffff;
+	--accento: #2f5d50;
+	--su-accento: #ffffff;
+	font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--sfondo: #1c1c1e;
+		--testo: #f2f2f7;
+		--tenue: #a1a1a6;
+		--bordo: #3a3a3c;
+		--riquadro: #2c2c2e;
+		--accento: #7fb8a6;
+		--su-accento: #10241e;
+	}
+}
+
+body {
+	margin: 0;
+	background: var(--sfondo);
+	color: var(--testo);
+}
+
+main {
+	max-width: 760px;
+	margin: 0 auto;
+	padding: 64px 24px;
+}
+
+h1 {
+	font-size: 24px;
+	margin: 0 0 12px;
+}
+
+h2 {
+	font-size: 14px;
+	color: var(--tenue);
+	margin: 32px 0 8px;
+}
+
+.messaggio {
+	font-size: 16px;
+	line-height: 1.5;
+	margin: 0 0 24px;
+	overflow-wrap: anywhere;
+}
+
+.pulsanti {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.pulsante {
+	display: inline-block;
+	padding: 8px 16px;
+	border: 1px solid var(--bordo);
+	border-radius: 8px;
+	background: var(--riquadro);
+	color: var(--testo);
+	text-decoration: none;
+	font-size: 14px;
+}
+
+.pulsante.principale {
+	background: var(--accento);
+	border-color: var(--accento);
+	color: var(--su-accento);
+}
+
+.pulsante:focus-visible {
+	outline: 2px solid var(--accento);
+	outline-offset: 2px;
+}
+
+pre {
+	margin: 0;
+	padding: 12px;
+	max-height: 320px;
+	overflow: auto;
+	border: 1px solid var(--bordo);
+	border-radius: 8px;
+	background: var(--riquadro);
+	font: 12px/1.5 ui-monospace, Menlo, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}

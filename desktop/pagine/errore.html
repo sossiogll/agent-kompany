@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="it">
+	<head>
+		<meta charset="utf-8" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>ai-company</title>
+		<link rel="stylesheet" href="errore.css" />
+	</head>
+	<body>
+		<main>
+			<h1>ai-company non si apre</h1>
+			<p id="messaggio" class="messaggio">Qualcosa non va.</p>
+			<nav class="pulsanti">
+				<a id="riprova" class="pulsante principale" href="errore.html?azione=riprova">Riprova</a>
+				<a id="impostazioni" class="pulsante" href="errore.html?azione=impostazioni">Impostazioni dell'app…</a>
+			</nav>
+			<section id="sezione-log" hidden>
+				<h2>Ultime righe del log</h2>
+				<pre id="log"></pre>
+			</section>
+		</main>
+		<script src="errore.js"></script>
+	</body>
+</html>

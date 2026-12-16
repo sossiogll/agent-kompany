@@ -1,0 +1,307 @@
+/*
+ * Dettaglio dell'agente (bozza dettagli-A.html, §2) e lista Agents. Briciole,
+ * riquadri, due colonne e diario vengono da task.css; qui l'intestazione con
+ * l'avatar grande, i quattro numeri, i task dell'agente e le schede della lista.
+ */
+
+.agent-page,
+.agents-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.agent-page > .alert,
+.agents-page > .alert {
+	margin: 0;
+}
+
+/* Intestazione: avatar con lo stato, nome, «ruolo · plugin … · N skill», pulsanti. */
+.agent-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.agent-head-who {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+/* L'anello del pallino è del colore del fondo della pagina. */
+.agent-head .avatar {
+	--ring: var(--bg);
+}
+
+.agent-head-text {
+	min-width: 0;
+}
+
+.agent-head .page-title {
+	font-weight: 700;
+}
+
+/* --mut-strong: --mut su --bg non arriva a 4,5. */
+.agent-sub {
+	margin: 0;
+	color: var(--mut-strong);
+	overflow-wrap: anywhere;
+}
+
+.agent-head-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* I quattro numeri: Stato, Da, Passi, Speso questo mese. */
+.stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.stat {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+	box-shadow: var(--sh);
+}
+
+.stat-label {
+	color: var(--mut);
+}
+
+.stat-value {
+	font-size: 18px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+/* Al lavoro verde, aspetta te arancio, disattivato grigio. */
+.stat-ok {
+	color: var(--ok);
+}
+
+.stat-warn {
+	color: var(--warn);
+}
+
+.stat-off {
+	color: var(--mut-strong);
+}
+
+/* «Cosa sta facendo · titolo del task»: il titolo porta al task. */
+.box-head .agent-doing {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.agent-doing-link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.agent-doing-link:hover {
+	text-decoration: underline;
+}
+
+/* «Task di Sofia»: titolo e chip della fase. */
+.agent-task-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.agent-task-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.agent-task-title {
+	flex: 1;
+	min-width: 0;
+	color: var(--txt);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.agent-task-title:hover {
+	text-decoration: underline;
+}
+
+/* Lista Agents: schede affiancate. */
+.agent-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 14px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.agent-row {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.agent-row-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.agent-row-who {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.agent-row-name {
+	align-self: flex-start;
+	color: var(--txt);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.agent-row-name:hover {
+	text-decoration: underline;
+}
+
+.agent-row-role {
+	color: var(--mut);
+	overflow-wrap: anywhere;
+}
+
+.agent-row-state {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 6px;
+	min-width: 0;
+}
+
+.agent-row-work {
+	min-width: 0;
+	color: var(--mut);
+	overflow-wrap: anywhere;
+}
+
+.agent-row-work a {
+	color: var(--txt);
+}
+
+.agent-row-spent {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: auto;
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+	color: var(--mut);
+}
+
+.agent-row-spent b {
+	color: var(--txt);
+	font-variant-numeric: tabular-nums;
+}
+
+/* «Elimina agente» in fondo al modulo di modifica, a destra e in rosso. */
+.btn.ghost.form-delete {
+	margin-left: auto;
+	color: var(--err);
+}
+
+.btn.ghost.form-delete:hover:not(:disabled) {
+	background: var(--errbg);
+}
+
+/* «Rinomina»: il campo del nome nuovo occupa tutta la riga del riquadro. */
+.rename-label {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.rename-field {
+	align-self: stretch;
+	min-width: 0;
+	padding: 7px 9px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	color: var(--txt);
+	font: inherit;
+	transition: border-color var(--t);
+}
+
+.rename-field:hover:not(:disabled) {
+	border-color: var(--line-strong);
+}
+
+/* Sul telefono: due numeri per riga e bersagli di 44 px. */
+@media (max-width: 767px) {
+	.rename-field {
+		min-height: 44px;
+		font-size: 16px;
+	}
+
+	.stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.agent-head-actions {
+		width: 100%;
+	}
+
+	.agent-head-actions .btn {
+		flex: 1;
+	}
+
+	/* Il titolo resta nella riga: il bersaglio cresce con il padding, non va a capo da solo. */
+	.agent-doing-link {
+		padding: 15px 0;
+	}
+
+	.agent-task-title,
+	.agent-row-name,
+	.agent-row-work a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+}
+
+/* I permessi accesi, sotto il sottotitolo: le etichette vanno a capo, anche una lunga. */
+.agent-perms {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.agent-perms .chip {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.agents-page .page-head {
+	margin: 0;
+}

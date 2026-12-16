@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a1edec-0c0a-7070-869a-3987b8f37eda"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Leggo la pagina principale con lo strumento del sito e ti riporto il testo."}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"sito","tool":"pagina","arguments":{"percorso":"/"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"sito","tool":"pagina","arguments":{"percorso":"/"},"result":{"content":[{"type":"text","text":"HTTP 200 OK\nContent-Type: text/plain\n\nPAGINA-LOCALE-9ycog"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"PAGINA-LOCALE-9ycog\n\nORTENSIA-5KBK6"}}
+{"type":"turn.completed","usage":{"input_tokens":38492,"cached_input_tokens":21248,"cache_write_input_tokens":0,"output_tokens":138,"reasoning_output_tokens":0}}

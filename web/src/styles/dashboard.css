@@ -1,0 +1,675 @@
+/*
+ * La Dashboard: quattro numeri che si inclinano sotto il mouse, due scene 3D
+ * in CSS (i task per colonna, la spesa di 14 giorni) e i riquadri sotto.
+ * Colori dai token dello stile A; con meno movimento tutto sta fermo.
+ */
+.dash-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.dash-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 8px 12px;
+}
+
+.dash-date {
+	margin: 2px 0 0;
+	color: var(--mut-strong);
+	font-size: 13px;
+}
+
+.dash-date::first-letter {
+	text-transform: uppercase;
+}
+
+.dash-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 4px 10px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--surf);
+	color: var(--ok);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.dash-live-dot {
+	position: relative;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--live);
+}
+
+.dash-live-dot::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background: var(--live);
+	animation: dash-ping 1.8s ease-out infinite;
+}
+
+@keyframes dash-ping {
+	from {
+		transform: scale(1);
+		opacity: 0.6;
+	}
+	to {
+		transform: scale(2.8);
+		opacity: 0;
+	}
+}
+
+/* Entrata: i blocchi salgono uno dopo l'altro. */
+.dash-page > * {
+	animation: dash-rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.dash-page > :nth-child(2) {
+	animation-delay: 60ms;
+}
+
+.dash-page > :nth-child(3) {
+	animation-delay: 120ms;
+}
+
+.dash-page > :nth-child(4) {
+	animation-delay: 180ms;
+}
+
+.dash-page > :nth-child(5) {
+	animation-delay: 240ms;
+}
+
+@keyframes dash-rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* I quattro numeri */
+.kpis {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+	perspective: 900px;
+}
+
+.kpi {
+	--tilt-x: 0deg;
+	--tilt-y: 0deg;
+	--mx: 50%;
+	--my: 50%;
+	--accent: var(--pri);
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-areas:
+		"icon label"
+		"value value"
+		"sub sub";
+	align-items: center;
+	gap: 6px 10px;
+	padding: 14px 16px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+	box-shadow: var(--sh);
+	transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+	transition:
+		transform 260ms ease-out,
+		box-shadow 260ms ease-out;
+	will-change: transform;
+}
+
+.kpi:hover {
+	box-shadow:
+		0 10px 24px -12px rgba(15, 23, 42, 0.25),
+		var(--sh);
+}
+
+/* La riga colorata in alto: il tono del numero. */
+.kpi::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	height: 3px;
+	background: var(--accent);
+}
+
+.kpi-live {
+	--accent: var(--live);
+}
+
+.kpi-warn {
+	--accent: var(--warn);
+}
+
+.kpi-calm {
+	--accent: var(--col-da-fare);
+}
+
+.kpi-pri {
+	--accent: var(--pri);
+}
+
+.kpi-done {
+	--accent: var(--pri-strong);
+}
+
+.kpi-icon {
+	grid-area: icon;
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--accent) 12%, var(--surf));
+	color: var(--accent);
+}
+
+.kpi-warn .kpi-icon {
+	color: var(--warn);
+}
+
+.kpi-label {
+	grid-area: label;
+	color: var(--mut-strong);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.kpi-value {
+	grid-area: value;
+	font-size: 28px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+}
+
+.kpi-sub {
+	grid-area: sub;
+	min-width: 0;
+	color: var(--mut-strong);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+/* Il riflesso che segue il puntatore, sotto il testo: non lo sbiadisce. */
+.kpi > :not(.kpi-sheen) {
+	position: relative;
+	z-index: 1;
+}
+
+.kpi-sheen {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+	background: radial-gradient(
+		220px circle at var(--mx) var(--my),
+		color-mix(in srgb, var(--accent) 13%, transparent),
+		transparent 65%
+	);
+	opacity: 0;
+	transition: opacity 260ms ease-out;
+}
+
+.kpi:hover .kpi-sheen {
+	opacity: 1;
+}
+
+/* Le due scene */
+.dash-scenes {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: 12px;
+}
+
+.dash-box {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.dash-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
+
+.dash-total {
+	font-size: 18px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.dash-readout {
+	min-height: 18px;
+	margin: 0;
+	color: var(--mut-strong);
+	font-size: 12px;
+}
+
+.dash-readout b {
+	color: var(--txt);
+	font-weight: 600;
+}
+
+.scene {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	height: 230px;
+	padding-bottom: 46px;
+	overflow: hidden;
+	perspective: 1100px;
+	perspective-origin: 50% 20%;
+	border-radius: var(--r-sm);
+	background:
+		radial-gradient(120% 90% at 50% 100%, var(--sel), transparent 70%),
+		var(--bg);
+}
+
+.stage {
+	--sx: 0deg;
+	--sy: 0deg;
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	gap: var(--gap);
+	transform-style: preserve-3d;
+	transform: rotateX(calc(-18deg + var(--sy))) rotateY(calc(-26deg + var(--sx)));
+	transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+	animation: stage-in 1200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/*
+ * Solo la rotazione: un'opacità sotto 1 su .stage (o un overflow, un filtro)
+ * appiattirebbe i solidi in un piano. La dissolvenza sta sulla .scene.
+ */
+@keyframes stage-in {
+	from {
+		transform: rotateX(-48deg) rotateY(-80deg) scale(0.85);
+	}
+	to {
+		transform: rotateX(-18deg) rotateY(-26deg);
+	}
+}
+
+.scene {
+	animation: scene-in 700ms ease-out both;
+}
+
+@keyframes scene-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.scene-pipeline .stage {
+	--w: 48px;
+	--d: 48px;
+	--gap: 26px;
+}
+
+.scene-spend .stage {
+	--w: 22px;
+	--d: 22px;
+	--gap: 11px;
+}
+
+/* Il pavimento a griglia, orizzontale sotto i solidi. */
+.floor {
+	--fd: calc(var(--d) + 56px);
+	position: absolute;
+	left: -28px;
+	right: -28px;
+	bottom: calc(var(--fd) / -2);
+	height: var(--fd);
+	border-radius: 6px;
+	background:
+		repeating-linear-gradient(0deg, var(--line) 0 1px, transparent 1px 14px),
+		repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 14px),
+		color-mix(in srgb, var(--surf) 80%, transparent);
+	box-shadow: 0 0 0 1px var(--line);
+	transform: rotateX(90deg);
+}
+
+/* Un solido: cinque facce attorno a un contenitore alto --h. */
+.cube {
+	--c: var(--pri);
+	position: relative;
+	flex: none;
+	width: var(--w);
+	height: var(--h);
+	transform-style: preserve-3d;
+	transition:
+		height 900ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 70ms),
+		transform 220ms ease-out;
+}
+
+.cube-face {
+	position: absolute;
+	display: block;
+	backface-visibility: hidden;
+}
+
+.cube-front {
+	inset: 0;
+	background: linear-gradient(180deg, color-mix(in srgb, var(--c) 88%, white), var(--c));
+	transform: translateZ(calc(var(--d) / 2));
+}
+
+.cube-back {
+	inset: 0;
+	background: color-mix(in srgb, var(--c) 70%, black);
+	transform: translateZ(calc(var(--d) / -2)) rotateY(180deg);
+}
+
+.cube-right,
+.cube-left {
+	top: 0;
+	bottom: 0;
+	width: var(--d);
+	background: color-mix(in srgb, var(--c) 76%, black);
+}
+
+.cube-right {
+	left: calc(var(--w) - var(--d) / 2);
+	transform: rotateY(90deg);
+}
+
+.cube-left {
+	left: calc(var(--d) / -2);
+	transform: rotateY(-90deg);
+}
+
+.cube-top {
+	left: 0;
+	top: calc(var(--d) / -2);
+	width: var(--w);
+	height: var(--d);
+	background: color-mix(in srgb, var(--c) 62%, white);
+	transform: rotateX(90deg);
+}
+
+.cube-backlog {
+	--c: var(--col-backlog);
+}
+
+.cube-da-fare {
+	--c: var(--col-da-fare);
+}
+
+.cube-in-lavorazione {
+	--c: var(--col-in-lavorazione);
+}
+
+.cube-da-confermare {
+	--c: var(--col-da-confermare);
+}
+
+.cube-fatto {
+	--c: var(--col-fatto);
+}
+
+.cube-spend {
+	--c: color-mix(in srgb, var(--pri) 55%, white);
+}
+
+.cube-today {
+	--c: var(--pri);
+}
+
+.cube-on {
+	--c: var(--pri-strong);
+	transform: translateY(-6px);
+}
+
+.dash-axis {
+	display: flex;
+	justify-content: space-between;
+	margin-top: -4px;
+	color: var(--mut-strong);
+	font-size: 11px;
+}
+
+.dash-legend {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px 14px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 13px;
+}
+
+.dash-legend li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.legend-dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+}
+
+.legend-backlog {
+	background: var(--col-backlog);
+}
+
+.legend-da-fare {
+	background: var(--col-da-fare);
+}
+
+.legend-in-lavorazione {
+	background: var(--col-in-lavorazione);
+}
+
+.legend-da-confermare {
+	background: var(--col-da-confermare);
+}
+
+.legend-fatto {
+	background: var(--col-fatto);
+}
+
+.legend-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--mut-strong);
+}
+
+.legend-n {
+	font-variant-numeric: tabular-nums;
+}
+
+/* I riquadri sotto */
+.dash-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.dash-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dash-list > li {
+	padding: 9px 0;
+	border-top: 1px solid var(--line);
+}
+
+.dash-list > li:first-child {
+	padding-top: 2px;
+	border-top: 0;
+}
+
+.dash-link {
+	color: var(--txt);
+	font-weight: 600;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.dash-link:hover {
+	color: var(--pri-strong);
+	text-decoration: underline;
+}
+
+.squad-line {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+}
+
+.squad-who {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	font-size: 12px;
+}
+
+.squad-task {
+	color: var(--mut-strong);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.squad-spent {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 5px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.meter {
+	width: 72px;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--soft);
+}
+
+.meter-fill {
+	display: block;
+	width: var(--w);
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, var(--pri), var(--pri-strong));
+	animation: meter-in 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	transform-origin: left;
+}
+
+@keyframes meter-in {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+.task-line {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.task-line-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.task-line-head .dash-link {
+	min-width: 0;
+}
+
+.dash-kv {
+	font-size: 13px;
+}
+
+.dash-kv dd {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	text-align: right;
+}
+
+@media (max-width: 1099px) {
+	.kpis {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.dash-scenes {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 767px) {
+	.dash-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.kpi-value {
+		font-size: 24px;
+	}
+
+	.scene-spend .stage {
+		--w: 13px;
+		--d: 13px;
+		--gap: 6px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dash-page > *,
+	.stage,
+	.scene,
+	.meter-fill,
+	.dash-live-dot::after {
+		animation: none;
+	}
+
+	.kpi,
+	.stage,
+	.cube {
+		transition: none;
+	}
+
+	.kpi {
+		transform: none;
+	}
+}

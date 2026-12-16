@@ -1,0 +1,493 @@
+/*
+ * Le viste dei task oltre la bacheca: Elenco, Per dipendente, Calendario.
+ * Stessi token e stessi pallini delle colonne della bacheca.
+ */
+
+.tasks-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.tasks-page .page-head,
+.tasks-page > .alert {
+	margin: 0;
+}
+
+/* Un pallino di fase, con o senza il nome. */
+.tv-phase {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+/* Un task in poco spazio: pallino e titolo su una riga, tagliato. */
+.tv-task {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 3px 6px;
+	border-radius: 6px;
+	background: var(--soft);
+	color: var(--txt);
+	font-size: 12px;
+	text-decoration: none;
+	transition: background-color var(--t);
+}
+
+.tv-task:hover {
+	background: var(--sel);
+}
+
+.tv-task-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tv-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+/* Due o tre bottoni attaccati: uno acceso. */
+.tv-switch {
+	display: inline-flex;
+	padding: 2px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+}
+
+.tv-switch-btn {
+	padding: 5px 10px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--mut-strong);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.tv-switch-btn.on {
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.tv-switch-btn:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+/* Elenco: la tabella scorre di lato dentro il riquadro, la pagina no. */
+.tv-table-box {
+	padding: 0;
+	overflow-x: auto;
+}
+
+.tv-table {
+	width: 100%;
+	min-width: 880px;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+
+.tv-table th,
+.tv-table td {
+	padding: 9px 12px;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+	vertical-align: middle;
+}
+
+.tv-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.tv-table tbody tr:hover {
+	background: var(--bg);
+}
+
+.tv-table th {
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.tv-table .tv-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.tv-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.tv-sort:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+.tv-title a {
+	color: var(--txt);
+	font-weight: 500;
+	text-decoration: none;
+}
+
+.tv-title a:hover {
+	color: var(--pri-strong);
+	text-decoration: underline;
+}
+
+/*
+ * L'attesa nell'Elenco: una riga, accorciata. La cella è posizionata perché il
+ * testo per lo schermo di AttesaLine (.sr-only, assoluto) resti dentro il
+ * riquadro che scorre: senza, il suo contenitore è la pagina, che si allarga.
+ */
+.tv-attesa {
+	position: relative;
+}
+
+.tv-attesa .attesa-line {
+	max-width: 240px;
+	font-size: 12px;
+}
+
+.tv-flag {
+	margin-left: 6px;
+	padding: 1px 6px;
+	border-radius: 99px;
+	font-size: 11px;
+}
+
+.tv-flag-error {
+	background: var(--errbg);
+	color: var(--err);
+}
+
+/* Per dipendente: una riga per persona, una colonna per fase. */
+.tv-people {
+	padding: 0;
+}
+
+.tv-people-head,
+.tv-person {
+	display: grid;
+	grid-template-columns: 200px repeat(5, minmax(0, 1fr));
+	gap: 10px;
+	padding: 12px 14px;
+}
+
+.tv-people-head {
+	border-bottom: 1px solid var(--line);
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.tv-people-head > span {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.tv-person + .tv-person {
+	border-top: 1px solid var(--line);
+}
+
+.tv-person.off {
+	opacity: 0.65;
+}
+
+.tv-person-who {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	min-width: 0;
+}
+
+.tv-person-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.tv-person-name {
+	color: var(--txt);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+a.tv-person-name:hover {
+	color: var(--pri-strong);
+	text-decoration: underline;
+}
+
+.tv-cell {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.tv-cell-label {
+	display: none;
+}
+
+.tv-count {
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* Calendario. */
+.tv-calendar {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.tv-month {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.tv-month-name {
+	min-width: 150px;
+	margin: 0;
+	font-size: 15px;
+	font-weight: 700;
+	text-align: center;
+}
+
+.tv-cal-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	padding: 0;
+	overflow: hidden;
+}
+
+.tv-weekday {
+	padding: 7px 8px;
+	border-bottom: 1px solid var(--line);
+	color: var(--mut-strong);
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+.tv-day {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+	min-height: 104px;
+	padding: 4px 5px 6px;
+	border-right: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
+}
+
+.tv-day:nth-child(7n) {
+	border-right: 0;
+}
+
+.tv-day.outside {
+	background: var(--bg);
+}
+
+.tv-day.outside .tv-day-num {
+	color: var(--mut-strong);
+	font-weight: 500;
+}
+
+.tv-day.chosen {
+	box-shadow: inset 0 0 0 2px var(--pri);
+}
+
+.tv-day-num {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	padding: 2px 3px;
+	border: 0;
+	border-radius: 5px;
+	background: none;
+	color: var(--txt);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tv-day-num:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+.tv-day.today .tv-day-num {
+	color: var(--pri-strong);
+}
+
+.tv-day.today .tv-day-num::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	margin-right: auto;
+	border-radius: 50%;
+	background: var(--pri);
+	order: -1;
+}
+
+.tv-day-count {
+	padding: 0 6px;
+	border-radius: 99px;
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-size: 11px;
+}
+
+.tv-day-tasks {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.tv-more {
+	align-self: flex-start;
+	padding: 1px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--pri-strong);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tv-day-list .box-title {
+	margin: 0 0 8px;
+}
+
+.tv-day-items {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tv-day-items li {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.tv-day-items .tv-task {
+	min-width: 0;
+	max-width: 70%;
+}
+
+/* Sotto i 768 px: Per dipendente in colonna, il calendario a pallini. */
+@media (max-width: 767px) {
+	.tv-people-head {
+		display: none;
+	}
+
+	.tv-person {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.tv-cell {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+	}
+
+	.tv-cell .tv-task,
+	.tv-cell .hint {
+		grid-column: 1 / -1;
+		min-height: 44px;
+		font-size: 14px;
+	}
+
+	.tv-cell-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--mut-strong);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.tv-day {
+		min-height: 52px;
+		padding: 2px;
+	}
+
+	.tv-day-tasks {
+		display: none;
+	}
+
+	.tv-day-num {
+		flex-direction: column;
+		min-height: 44px;
+		justify-content: center;
+	}
+
+	.tv-day.today .tv-day-num::before {
+		margin: 0;
+	}
+
+	.tv-day-items .tv-task {
+		max-width: 100%;
+		min-height: 44px;
+		font-size: 14px;
+	}
+
+	.tv-month {
+		flex-wrap: wrap;
+	}
+
+	.tv-month-name {
+		min-width: 0;
+		flex: 1;
+	}
+
+	.tv-switch-btn,
+	.tv-sort {
+		min-height: 44px;
+	}
+
+	.tv-month .btn {
+		min-height: 44px;
+		min-width: 44px;
+	}
+}
+
+/* La striscia «Aspetta te»: lo spazio lo dà la pagina. */
+.tasks-page > .inbox {
+	margin-bottom: 0;
+}

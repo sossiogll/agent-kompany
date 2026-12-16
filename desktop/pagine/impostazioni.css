@@ -1,0 +1,168 @@
+:root {
+	color-scheme: light dark;
+	--sfondo: #f6f5f2;
+	--testo: #1d1d1f;
+	--tenue: #5f5f63;
+	--bordo: #d8d6d0;
+	--riquadro: #ffffff;
+	--accento: #2f5d50;
+	--su-accento: #ffffff;
+	--errore: #b3261e;
+	font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+	font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--sfondo: #1c1c1e;
+		--testo: #f2f2f7;
+		--tenue: #a1a1a6;
+		--bordo: #3a3a3c;
+		--riquadro: #2c2c2e;
+		--accento: #7fb8a6;
+		--su-accento: #10241e;
+		--errore: #ff8a80;
+	}
+}
+
+body {
+	margin: 0;
+	background: var(--sfondo);
+	color: var(--testo);
+}
+
+main {
+	max-width: 560px;
+	margin: 0 auto;
+	padding: 24px;
+}
+
+h1 {
+	font-size: 20px;
+	margin: 0 0 16px;
+}
+
+.suggerimento {
+	margin: 0 0 16px;
+	padding: 10px 12px;
+	border: 1px solid var(--accento);
+	border-radius: 8px;
+	background: var(--riquadro);
+	line-height: 1.4;
+}
+
+fieldset {
+	border: 0;
+	margin: 0 0 16px;
+	padding: 0;
+	display: flex;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+legend,
+.etichetta,
+.campo > label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 6px;
+	padding: 0;
+}
+
+.campo {
+	margin-bottom: 16px;
+}
+
+input[type="text"] {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 7px 10px;
+	border: 1px solid var(--bordo);
+	border-radius: 6px;
+	background: var(--riquadro);
+	color: var(--testo);
+	font: inherit;
+}
+
+input[aria-invalid="true"] {
+	border-color: var(--errore);
+}
+
+.riga {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.percorso {
+	flex: 1;
+	min-width: 0;
+	padding: 7px 10px;
+	border: 1px solid var(--bordo);
+	border-radius: 6px;
+	background: var(--riquadro);
+	font: 12px/1.5 ui-monospace, Menlo, monospace;
+	overflow-wrap: anywhere;
+}
+
+.percorso:empty::before {
+	content: "Nessuna";
+	color: var(--tenue);
+	font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+.nota {
+	margin: 6px 0 0;
+	color: var(--tenue);
+	overflow-wrap: anywhere;
+}
+
+.errore {
+	margin: 6px 0 0;
+	color: var(--errore);
+}
+
+.errore:empty,
+.nota:empty,
+.stato:empty {
+	display: none;
+}
+
+.scelta {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+button {
+	padding: 6px 14px;
+	border: 1px solid var(--bordo);
+	border-radius: 6px;
+	background: var(--riquadro);
+	color: var(--testo);
+	font: inherit;
+}
+
+button.principale {
+	background: var(--accento);
+	border-color: var(--accento);
+	color: var(--su-accento);
+}
+
+button:focus-visible,
+input:focus-visible {
+	outline: 2px solid var(--accento);
+	outline-offset: 2px;
+}
+
+.azioni {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 20px;
+}
+
+.stato {
+	margin: 0;
+	color: var(--tenue);
+}

@@ -1,0 +1,241 @@
+/*
+ * L'organigramma, forma A della bozza («albero dall'alto»): la direzione in
+ * cima, una riga per livello, le linee dal capo ai suoi sottoposti. Colori e
+ * forme dai token dello stile A. Sul telefono l'albero scorre di lato dentro
+ * .organigramma-scroll: la pagina no.
+ */
+.organigramma-page {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.organigramma-scroll {
+	overflow-x: auto;
+	padding-bottom: 12px;
+}
+
+/* L'albero: ogni <ul> è un livello, ogni <li> un agente con la sua squadra. */
+.org-tree,
+.org-tree ul {
+	display: flex;
+	justify-content: center;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.org-tree {
+	width: max-content;
+	min-width: 100%;
+}
+
+.org-tree ul {
+	position: relative;
+	padding-top: 18px;
+}
+
+/* Il filo dal capo al livello sotto di lui. */
+.org-tree ul::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 50%;
+	height: 18px;
+	border-left: 2px solid var(--line);
+	transform: translateX(-1px);
+}
+
+.org-tree li {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 18px 11px 0;
+}
+
+/* La linea orizzontale fra fratelli e il filo che scende alla scheda. */
+.org-tree li::before,
+.org-tree li::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	width: 50%;
+	height: 18px;
+	border-top: 2px solid var(--line);
+}
+
+.org-tree li::before {
+	right: 50%;
+}
+
+.org-tree li::after {
+	left: 50%;
+	border-left: 2px solid var(--line);
+}
+
+.org-tree li:first-child::before,
+.org-tree li:last-child::after {
+	border-top: 0;
+}
+
+/* La direzione in cima non ha linee sopra. */
+.org-tree > li.org-top {
+	padding: 0;
+}
+
+.org-tree > li.org-top::before,
+.org-tree > li.org-top::after {
+	display: none;
+}
+
+.org-direzione {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 190px;
+	padding: 10px 12px;
+	background: var(--sel);
+	border: 1px solid var(--pri);
+	border-radius: var(--r);
+	box-shadow: var(--sh);
+}
+
+.org-direzione-av {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	background: #334155;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+/* La scheda di un agente. */
+.org-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 220px;
+	padding: 10px 12px;
+	background: var(--surf);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	box-shadow: var(--sh);
+	color: var(--txt);
+	text-decoration: none;
+	transition:
+		border-color var(--t),
+		background var(--t);
+}
+
+.org-card:hover {
+	border-color: var(--pri);
+}
+
+.org-card.off {
+	background: var(--soft);
+	color: var(--mut-strong);
+}
+
+.org-card.off .avatar {
+	filter: grayscale(1);
+}
+
+.org-card-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.org-card-who {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.org-card-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.org-card-role {
+	font-size: 12px;
+	color: var(--mut-strong);
+	overflow-wrap: anywhere;
+}
+
+/* «decide», «esegue», «avvia da sé». */
+.org-tag {
+	flex: none;
+	align-self: flex-start;
+	padding: 2px 7px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	font-size: 11px;
+	white-space: nowrap;
+	color: var(--mut-strong);
+}
+
+.org-tag-decide {
+	border-color: var(--pri);
+	background: var(--sel);
+	color: var(--pri-strong);
+}
+
+.org-tag-auto {
+	border-color: var(--warnline);
+	background: var(--warnbg);
+	color: var(--warn);
+}
+
+/* Gli obiettivi: quelli di cui risponde con la barra, gli altri solo per titolo. */
+.org-ob {
+	padding: 4px 7px;
+	border-radius: 6px;
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-size: 11.5px;
+	overflow-wrap: anywhere;
+}
+
+.org-ob b {
+	font-weight: 600;
+}
+
+.org-ob-altri {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.org-ob-misura {
+	display: block;
+	margin-top: 4px;
+}
+
+.org-bar {
+	height: 5px;
+	margin-top: 4px;
+	border-radius: 3px;
+	background: var(--line);
+	overflow: hidden;
+}
+
+.org-bar i {
+	display: block;
+	height: 100%;
+	background: var(--pri);
+}
+
+.org-card.off .org-ob {
+	background: var(--surf);
+	color: var(--mut-strong);
+}

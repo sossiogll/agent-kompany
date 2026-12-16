@@ -16,3 +16,14 @@ htmlcov/
 .vscode/
 .idea/
 .claude/
+
+# ai-company
+*/tasks/*/work/
+# Il database unico di prima e le copie del passaggio
+data/
+# Copie del sito dello sviluppatore e pacchetti dei rami, dentro i task di prima
+*/tasks/*/repo/
+*/tasks/*/deliverables/ramo.bundle
+
+# Spazi di lavoro dei piani (superpowers)
+.superpowers/

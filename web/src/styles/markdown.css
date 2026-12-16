@@ -1,0 +1,235 @@
+/*
+ * Il markdown della descrizione e dei documenti, e i campi del task: titolo,
+ * «Assegna a», descrizione con le schede Scrivi e Anteprima.
+ */
+.md {
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+	margin-top: 0;
+}
+
+.md > :last-child {
+	margin-bottom: 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+	margin: 18px 0 8px;
+	line-height: 1.3;
+	font-weight: 600;
+}
+
+.md h1 {
+	font-size: 19px;
+}
+
+.md h2 {
+	font-size: 16px;
+}
+
+.md h3,
+.md h4 {
+	font-size: 14px;
+}
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre,
+.md table {
+	margin: 0 0 10px;
+}
+
+.md ul,
+.md ol {
+	padding-left: 22px;
+}
+
+.md li + li {
+	margin-top: 2px;
+}
+
+/* Le caselle da spuntare dei task list: senza il pallino dell'elenco. */
+.md li.task-list-item {
+	list-style: none;
+	margin-left: -20px;
+}
+
+.md li.task-list-item input {
+	margin: 0 6px 0 0;
+	accent-color: var(--pri-strong);
+	vertical-align: -1px;
+}
+
+.md a {
+	color: var(--pri-strong);
+}
+
+.md code {
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: var(--soft);
+	font-family: var(--mono);
+	font-size: 0.92em;
+}
+
+.md pre {
+	padding: 10px 12px;
+	border-radius: var(--r-sm);
+	background: var(--soft);
+	overflow-x: auto;
+	white-space: pre-wrap;
+}
+
+.md pre code {
+	padding: 0;
+	background: none;
+}
+
+.md blockquote {
+	padding: 2px 0 2px 12px;
+	border-left: 3px solid var(--line-strong);
+	color: var(--mut-strong);
+}
+
+.md table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+
+.md th,
+.md td {
+	padding: 6px 10px;
+	border: 1px solid var(--line);
+	text-align: left;
+	vertical-align: top;
+}
+
+.md th {
+	background: var(--soft);
+	font-weight: 600;
+}
+
+.md hr {
+	border: 0;
+	border-top: 1px solid var(--line);
+	margin: 14px 0;
+}
+
+/* I campi del task */
+.task-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.tf {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.tf .field {
+	margin-top: 0;
+	border-radius: var(--r-sm);
+	background: var(--surf);
+	color: var(--txt);
+	transition: border-color var(--t);
+}
+
+.tf .field:hover {
+	border-color: var(--mut);
+}
+
+.tf select.field {
+	min-height: 40px;
+}
+
+.tf textarea.field {
+	resize: vertical;
+	line-height: 1.5;
+	font-family: var(--mono);
+	font-size: 13px;
+}
+
+.tf-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.tf-label {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.tf-count {
+	align-self: flex-end;
+}
+
+.md-tabs {
+	display: inline-flex;
+	padding: 2px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--bg);
+}
+
+.md-tab {
+	min-height: 32px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 5px;
+	background: none;
+	color: var(--mut-strong);
+	font-size: 13px;
+	cursor: pointer;
+	transition:
+		background var(--t),
+		color var(--t);
+}
+
+.md-tab:hover {
+	color: var(--txt);
+}
+
+.md-tab-on {
+	background: var(--surf);
+	color: var(--txt);
+	font-weight: 600;
+	box-shadow: var(--sh);
+}
+
+.md-tab:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+/* Sul telefono anche le schede Scrivi e Anteprima sono alte 44 px. */
+@media (max-width: 767px) {
+	.md-tab {
+		min-height: 44px;
+	}
+}
+
+.md-preview {
+	min-height: 120px;
+	max-height: 360px;
+	overflow: auto;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--bg);
+}
