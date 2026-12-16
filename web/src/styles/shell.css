@@ -1,0 +1,342 @@
+/*
+ * Guscio: sidebar di 220 px a sinistra (bozza direzioni.html, A), contenuto a
+ * destra. Sotto i 768 px la sidebar diventa un menu a scomparsa.
+ */
+.shell {
+	display: grid;
+	grid-template-columns: 220px minmax(0, 1fr);
+	min-height: 100vh;
+}
+
+.topbar,
+.backdrop {
+	display: none;
+}
+
+.content {
+	min-width: 0;
+	padding: 18px 22px 32px;
+}
+
+/* Sidebar */
+.sidebar {
+	position: sticky;
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	height: 100vh;
+	padding: 14px 12px;
+	overflow-y: auto;
+	background: var(--surf);
+	border-right: 1px solid var(--line);
+}
+
+/* L'organizzazione: logo a iniziale, nome, freccia del menu. */
+.org-box {
+	position: relative;
+}
+
+.org-switcher {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	color: var(--txt);
+	font-weight: 700;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color var(--t),
+		background-color var(--t);
+}
+
+.org-switcher:hover {
+	border-color: var(--line-strong);
+}
+
+/* L'iniziale sta nel ::before: il nome resta il solo testo del pulsante. */
+.org-logo {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 7px;
+	background: var(--pri-strong);
+	color: #fff;
+}
+
+.org-logo::before {
+	content: attr(data-initial);
+	font-weight: 700;
+}
+
+.org-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.caret {
+	color: var(--txt);
+	transition: transform var(--t);
+}
+
+.org-switcher[aria-expanded="true"] .caret {
+	transform: rotate(180deg);
+}
+
+/* L'azienda è ferma: sotto il nome, ben visibile. */
+.org-pausa {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: -6px 0 0;
+	padding: 4px 9px;
+	border-radius: var(--r-sm);
+	background: var(--warnbg);
+	color: var(--warn);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.org-menu {
+	position: absolute;
+	z-index: 20;
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	background: var(--surf);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.org-menu a {
+	display: block;
+	padding: 7px 9px;
+	border-radius: var(--r-sm);
+	color: var(--txt);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.org-menu a:hover {
+	background: var(--bg);
+}
+
+/* Voci: icona, testo e, per Tasks, il numero di ciò che aspetta Alessandro. */
+.nav {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.nav a {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 7px 9px;
+	line-height: 1.25;
+	border-radius: var(--r-sm);
+	color: var(--txt);
+	text-decoration: none;
+	transition:
+		background-color var(--t),
+		color var(--t);
+}
+
+.nav a:hover {
+	background: var(--bg);
+}
+
+.nav a.active {
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.nav-count {
+	margin-left: auto;
+	padding: 1px 7px;
+	border-radius: 99px;
+	background: var(--warnbg);
+	color: var(--warn);
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Squadra: un agente per riga, con avatar, pallino e cosa fa. */
+.squad-label {
+	margin: 0 9px 6px;
+	color: var(--mut);
+	font-size: 11px;
+	font-weight: 400;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.squad-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.squad-row {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 6px 9px;
+	border-radius: var(--r-sm);
+	color: var(--txt);
+	text-decoration: none;
+	--ring: var(--bg);
+	transition: background-color var(--t);
+}
+
+.squad-row:hover {
+	background: var(--bg);
+	--ring: var(--bg);
+}
+
+.squad-row.active {
+	background: var(--sel);
+	--ring: var(--sel);
+}
+
+.squad-text {
+	min-width: 0;
+}
+
+.squad-name {
+	line-height: 1.25;
+}
+
+.squad-name,
+.squad-state {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.squad-state {
+	color: var(--mut);
+	font-size: 11px;
+	line-height: 1.3;
+}
+
+/* Su un fondo colorato --mut scende sotto 4,5:1: la versione scurita. */
+.squad-row:hover .squad-state,
+.squad-row.active .squad-state {
+	color: var(--mut-strong);
+}
+
+.squad-row.off .squad-name {
+	color: var(--mut-strong);
+}
+
+.squad-empty {
+	margin: 0 9px;
+	color: var(--mut);
+	font-size: 12px;
+}
+
+/* Sotto i 768 px la sidebar diventa un menu a scomparsa. */
+@media (max-width: 767px) {
+	.shell {
+		display: block;
+	}
+
+	.topbar {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 12px;
+		background: var(--surf);
+		border-bottom: 1px solid var(--line);
+	}
+
+	.menu-button {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--surf);
+		color: var(--txt);
+		cursor: pointer;
+	}
+
+	.topbar-org {
+		font-weight: 700;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.sidebar {
+		position: fixed;
+		z-index: 30;
+		top: 0;
+		left: 0;
+		bottom: 0;
+		width: min(260px, 85vw);
+		height: auto;
+		transform: translateX(-100%);
+		visibility: hidden;
+		transition:
+			transform 0.2s ease,
+			visibility 0.2s;
+	}
+
+	.sidebar.open {
+		transform: none;
+		visibility: visible;
+	}
+
+	.backdrop {
+		position: fixed;
+		z-index: 25;
+		inset: 0;
+		display: block;
+		background: rgba(15, 23, 42, 0.35);
+	}
+
+	.content {
+		padding: 12px 12px 24px;
+	}
+
+	/* Bersagli di almeno 44 px. */
+	.org-switcher,
+	.nav a,
+	.squad-row,
+	.org-menu a {
+		min-height: 44px;
+	}
+
+	.org-menu a {
+		display: flex;
+		align-items: center;
+	}
+
+	.squad-state {
+		font-size: 12px;
+	}
+}

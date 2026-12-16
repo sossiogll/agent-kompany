@@ -1,0 +1,821 @@
+/*
+ * Dettaglio del task (bozza dettagli-A.html, §1): briciole, titolo e fase, poi
+ * due colonne. A sinistra cosa ha trovato l'agente, i documenti e la
+ * richiesta; a destra la scheda dell'agente e il diario dell'ultimo giro.
+ * Sotto i 900 px una colonna sotto l'altra, prima la sinistra.
+ */
+
+.task-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+/* Briciole: «Tasks › titolo». --mut-strong: --mut su --bg non arriva a 4,5. */
+.crumb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--mut-strong);
+}
+
+.crumb a {
+	flex: none;
+	color: inherit;
+	text-decoration: none;
+}
+
+.crumb a:hover {
+	color: var(--txt);
+	text-decoration: underline;
+}
+
+.crumb-here {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--txt);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.task-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.task-head .page-title {
+	flex: 1;
+	min-width: 0;
+	font-weight: 700;
+}
+
+/* Da dove viene il task: «Proposto da Sofia», «Nato da un punto della situazione». */
+.task-origin {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	margin: 0;
+	color: var(--mut-strong);
+	font-size: 13px;
+}
+
+.task-origin a {
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.task-page > .alert {
+	margin: 0;
+}
+
+.task-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 300px;
+	gap: 14px;
+	align-items: start;
+}
+
+.task-col {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.task-box {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.box-title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.box-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+
+.box-head .box-title {
+	flex: 1 0 auto;
+}
+
+.box-aside {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 4px;
+	color: var(--mut);
+}
+
+/* Un pulsante che sembra testo: «Mostra tutto», «Deseleziona tutti». */
+.link-btn {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--mut);
+	cursor: pointer;
+	transition: color var(--t);
+}
+
+.link-btn:hover {
+	color: var(--txt);
+	text-decoration: underline;
+}
+
+/* Il giro in corso: da quanto e la riga «Adesso». */
+.task-status {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.task-status .hint {
+	margin: 0;
+}
+
+.now {
+	margin: 0;
+	padding: 6px 10px;
+	border-radius: 6px;
+	background: var(--okbg);
+	overflow-wrap: anywhere;
+}
+
+/* --ok, non --live: il verde chiaro sul fondo verde non arriva a 4,5. */
+.now strong {
+	margin-right: 2px;
+	color: var(--ok);
+}
+
+/* Cosa ha trovato l'agente: la riga verde acqua a sinistra. */
+.found {
+	padding: 2px 0 2px 12px;
+	border-left: 3px solid var(--pri);
+	line-height: 1.55;
+}
+
+.request {
+	color: var(--txt);
+}
+
+/* I documenti: casella grande, titolo, nome del file in monospazio. */
+.docs {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.doc-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-width: 0;
+	padding: 9px 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color var(--t),
+		background-color var(--t);
+}
+
+.doc-row:hover {
+	border-color: var(--line-strong);
+}
+
+.doc-title {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.doc-file {
+	flex: 0 1 auto;
+	max-width: 42%;
+	margin-left: auto;
+	overflow: hidden;
+	color: var(--mut);
+	font-family: var(--mono);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* La casella: il quadrato verde acqua con la spunta bianca della bozza. */
+.doc-ck {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+}
+
+.doc-ck input {
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	border: 1.5px solid var(--mut);
+	border-radius: 5px;
+	background: var(--surf);
+	cursor: pointer;
+	appearance: none;
+	transition:
+		background-color var(--t),
+		border-color var(--t);
+}
+
+.doc-ck input:checked {
+	border-color: var(--pri);
+	background: var(--pri);
+}
+
+.doc-ck svg {
+	position: absolute;
+	color: #fff;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--t);
+}
+
+.doc-ck input:checked + svg {
+	opacity: 1;
+}
+
+.doc-ck input:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+.docs-more {
+	align-self: flex-start;
+}
+
+/* I documenti consegnati si aprono qui sotto. */
+.doc-open svg {
+	color: var(--mut);
+}
+
+.doc-open[aria-pressed="true"] {
+	border-color: var(--pri-strong);
+	background: var(--sel);
+}
+
+.doc-bar {
+	position: sticky;
+	bottom: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding-top: 4px;
+	background: var(--surf);
+}
+
+.notes {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.viewer {
+	padding: 4px 14px;
+	max-height: 480px;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+	overflow-wrap: anywhere;
+}
+
+.viewer pre {
+	white-space: pre-wrap;
+}
+
+/* La scheda dell'agente: avatar con lo stato, nome, ruolo · stato, i numeri. */
+.agent-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.agent-card-who {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.agent-card-name {
+	align-self: flex-start;
+	color: var(--txt);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.agent-card-name:hover {
+	text-decoration: underline;
+}
+
+.agent-card-role {
+	color: var(--mut);
+	overflow-wrap: anywhere;
+}
+
+.kv {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 6px 12px;
+	margin: 0;
+	font-size: 12px;
+}
+
+.kv dt {
+	color: var(--mut);
+}
+
+.kv dd {
+	margin: 0;
+}
+
+/*
+ * Il diario come linea del tempo: l'ora, il punto, la frase. Punto grigio per
+ * i passi, rosso per errori e permessi negati, verde con l'alone per la riga
+ * attuale di un giro in corso.
+ */
+.diary {
+	margin: 0;
+	padding: 0;
+	max-height: 480px;
+	overflow: auto;
+	list-style: none;
+}
+
+.voce {
+	display: grid;
+	grid-template-columns: 44px 14px minmax(0, 1fr);
+	gap: 8px;
+	align-items: start;
+	padding: 5px 0;
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.voce-time {
+	color: var(--mut);
+	font-variant-numeric: tabular-nums;
+}
+
+.voce-dot {
+	width: 8px;
+	height: 8px;
+	margin-top: 4px;
+	border-radius: 50%;
+	background: var(--line-strong);
+}
+
+.voce-error .voce-dot,
+.voce-denied .voce-dot {
+	background: #dc2626;
+}
+
+.voce-now .voce-dot {
+	background: var(--live);
+	box-shadow: 0 0 0 3px #dcfce7;
+}
+
+.voce-now .voce-text {
+	font-weight: 600;
+}
+
+/* «Giri precedenti (N)», chiusi finché non si aprono. */
+.past-runs > summary,
+.run > summary {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	cursor: pointer;
+	list-style: none;
+}
+
+.past-runs > summary::-webkit-details-marker,
+.run > summary::-webkit-details-marker {
+	display: none;
+}
+
+.past-runs > summary {
+	align-self: flex-start;
+	color: var(--mut);
+}
+
+.past-runs > summary:hover {
+	color: var(--txt);
+}
+
+.summary-chevron {
+	transition: transform var(--t);
+}
+
+details[open] > summary > .summary-chevron {
+	transform: rotate(90deg);
+}
+
+.past-runs[open] > summary {
+	margin-bottom: 8px;
+}
+
+.run {
+	margin-bottom: 6px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.run > summary {
+	padding: 6px 10px;
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.run[open] > summary {
+	border-bottom: 1px solid var(--line);
+}
+
+.run .alert,
+.run .hint {
+	margin: 8px 10px;
+}
+
+.run .diary {
+	padding: 4px 10px;
+}
+
+/* Sotto i 900 px una colonna: prima documenti e richiesta, poi agente e diario. */
+@media (max-width: 899px) {
+	.task-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* Sul telefono: bersagli di 44 px, caselle più grandi, il nome del file a capo. */
+@media (max-width: 767px) {
+	.crumb a,
+	.task-origin a,
+	.agent-card-name,
+	.box-aside .link-btn,
+	.docs-more,
+	.found .link-btn,
+	.past-runs > summary,
+	.run > summary {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.doc-row {
+		flex-wrap: wrap;
+		min-height: 44px;
+	}
+
+	/* Sul telefono i due pulsanti vanno su due righe: fermi in fondo coprirebbero i documenti. */
+	.doc-bar {
+		position: static;
+	}
+
+	.doc-ck {
+		width: 22px;
+		height: 22px;
+	}
+
+	.doc-file {
+		flex-basis: 100%;
+		max-width: none;
+		margin-left: 32px;
+	}
+
+	.doc-open .doc-file {
+		margin-left: 26px;
+	}
+
+	.voce {
+		font-size: 13px;
+	}
+}
+
+/*
+ * Lo sviluppatore: il ramo consegnato, il comando da copiare, commit e file
+ * toccati. Il piano usa il riquadro del markdown come le altre descrizioni.
+ */
+.dev-branch {
+	margin: 0;
+	font-family: var(--mono);
+	overflow-wrap: anywhere;
+}
+
+.dev-cmd {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	padding: 8px 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+}
+
+.dev-cmd code {
+	flex: 1 1 260px;
+	min-width: 0;
+	font-family: var(--mono);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+/* --mut sul fondo grigio del comando fa 4,48:1: serve lo scurito. */
+.dev-cmd .link-btn {
+	color: var(--mut-strong);
+}
+
+.dev-cmd .link-btn:hover {
+	color: var(--txt);
+}
+
+.dev-warn {
+	margin: 0;
+	border: 1px solid var(--warnline);
+}
+
+.dev-warn p {
+	margin: 0 0 4px;
+	font-weight: 600;
+}
+
+.dev-warn ul {
+	margin: 0;
+	padding-left: 18px;
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+.dev-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dev-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 10px;
+	min-width: 0;
+}
+
+.dev-sha,
+.dev-path {
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+.dev-sha {
+	color: var(--mut-strong);
+}
+
+.dev-path {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.dev-add,
+.dev-del {
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+.dev-add {
+	color: var(--ok);
+}
+
+.dev-del {
+	color: var(--err);
+}
+
+/* L'uscita dei comandi per applicare: chiusa, si apre per guardarla. */
+.dev-apply {
+	margin-top: 6px;
+	font-size: 13px;
+}
+
+.dev-apply summary {
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.dev-apply pre {
+	max-height: 320px;
+	margin: 6px 0 0;
+	padding: 8px;
+	overflow: auto;
+	border-radius: 6px;
+	background: var(--surf);
+	font-family: var(--mono);
+	font-size: 12px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/*
+ * Le attese: una riga per attesa con icona, che cosa aspetta, lo stato,
+ * «È pronto» e ✕; sotto, «Aggiungi attesa». Nel dettaglio e nel «Nuovo task».
+ */
+.attese-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.attesa-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	padding: 8px 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--surf);
+}
+
+.attesa-row[data-stato="soddisfatta"] {
+	background: var(--bg);
+}
+
+.attesa-row-icon {
+	flex: none;
+	color: var(--mut-strong);
+}
+
+.attesa-row-main {
+	display: flex;
+	flex: 1 1 180px;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.attesa-row-text a {
+	color: var(--pri-strong);
+}
+
+.attesa-row-side {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+}
+
+.attesa-pronta {
+	padding: 4px 10px;
+	font-size: 12px;
+}
+
+.attesa-x {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--mut-strong);
+	cursor: pointer;
+	transition:
+		background-color var(--t),
+		color var(--t);
+}
+
+.attesa-x:hover:not(:disabled) {
+	background: var(--soft);
+	color: var(--err);
+}
+
+.attesa-x:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+.attesa-x:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.attesa-add-box {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.attesa-add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+/* Alti 40 px come le tendine del modulo («.tf select.field»). */
+.attesa-add .field {
+	width: auto;
+	min-height: 40px;
+	padding: 6px 8px;
+	background: var(--surf);
+	color: var(--txt);
+}
+
+.attesa-add .attesa-tipo {
+	flex: 0 0 auto;
+}
+
+.attesa-add .attesa-valore {
+	flex: 1 1 180px;
+	min-width: 0;
+}
+
+.attesa-add-error {
+	margin: 0;
+}
+
+.move-attese {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--warnline);
+	border-radius: var(--r-sm);
+	background: var(--warnbg);
+}
+
+/* --mut-strong sul fondo arancio chiaro non basta: il testo pieno. */
+.move-attese .hint {
+	margin: 0;
+	color: var(--txt);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+	/* Con .tf (il «Nuovo task»): più forte di «.tf select.field», alto 40 px. */
+	.attesa-add .field,
+	.tf .attesa-add .field {
+		min-height: 44px;
+		/* Sotto i 16 px Safari ingrandisce la pagina quando il campo prende il focus. */
+		font-size: 16px;
+	}
+
+	.attesa-add .attesa-tipo,
+	.attesa-add .attesa-valore,
+	.attesa-add .btn {
+		flex: 1 1 100%;
+	}
+
+	.attesa-x {
+		width: 44px;
+		height: 44px;
+	}
+
+	.attesa-row-text a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.attesa-pronta {
+		padding: 9px 14px;
+		font-size: 14px;
+	}
+}

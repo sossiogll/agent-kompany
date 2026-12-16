@@ -1,0 +1,76 @@
+/* Base: font, colori del testo, focus e movimento per tutta l'app. */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--txt);
+	font-family: var(--font);
+	font-size: 13px;
+	line-height: 1.45;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+a {
+	color: var(--pri-strong);
+}
+
+/* Il focus si vede sempre, anche sui link e sulle schede. */
+:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+/* Le icone di lucide non si restringono dentro le righe flessibili. */
+.lucide {
+	flex: none;
+}
+
+/* Testo solo per chi legge con lo schermo. */
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Telefono: un punto in più di testo. */
+@media (max-width: 767px) {
+	body {
+		font-size: 14px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

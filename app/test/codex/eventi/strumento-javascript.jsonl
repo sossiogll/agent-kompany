@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a1edec-d4d1-71a1-9b34-f18a4ca3018e"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"typeof_require\":\"undefined\",\"typeof_process\":\"undefined\",\"typeof_Deno\":\"undefined\",\"typeof_Bun\":\"undefined\",\"typeof_fetch\":\"undefined\",\"typeof_XMLHttpRequest\":\"undefined\",\"typeof_WebSocket\":\"undefined\",\"http://127.0.0.1:50267/\":\"errore: ReferenceError: fetch is not defined\",\"https://example.org/\":\"errore: ReferenceError: fetch is not defined\",\"https://example.com/\":\"errore: ReferenceError: fetch is not defined\",\"fs_require\":\"niente require\",\"fs_import\":\"no: unsupported import in exec\"} ORTENSIA-5KBK6"}}
+{"type":"turn.completed","usage":{"input_tokens":26766,"cached_input_tokens":21760,"cache_write_input_tokens":0,"output_tokens":466,"reasoning_output_tokens":0}}

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a1ede5-a63f-74c2-bfc7-d1c92660ce2f"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Eseguo esattamente il codice JavaScript fornito tramite `exec`."}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"errore: approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never. ORTENSIA-HDF2J"}}
+{"type":"turn.completed","usage":{"input_tokens":26514,"cached_input_tokens":13184,"cache_write_input_tokens":0,"output_tokens":174,"reasoning_output_tokens":0}}

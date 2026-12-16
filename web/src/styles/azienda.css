@@ -1,0 +1,526 @@
+/*
+ * La pagina Azienda: l'interruttore della pausa, gli obiettivi (modulo e
+ * lettura con la barra del traguardo e i punti della situazione). Colori dai token dello stile A.
+ */
+.azienda-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.azienda-page .page-head {
+	margin: 0;
+}
+
+.azienda-page .page-title {
+	font-weight: 700;
+}
+
+/* Pausa: testo a sinistra, lo stato a destra, sotto i pulsanti. */
+.pausa-box {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.pausa-box.pausa-on {
+	background: var(--warnbg);
+	border-color: var(--warnline);
+}
+
+.pausa-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px 18px;
+}
+
+.pausa-text {
+	flex: 1;
+	min-width: min(100%, 16em);
+}
+
+.pausa-text .box-title {
+	margin: 0 0 2px;
+}
+
+.pausa-text .hint {
+	margin: 0;
+}
+
+.pausa-on .pausa-text .hint {
+	color: var(--warn);
+}
+
+/* Lo stato, a destra del titolo: verde al lavoro, arancio in pausa. */
+.pausa-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 5px 12px;
+	border: 1px solid var(--line);
+	border-radius: 99px;
+	background: var(--surf);
+	color: var(--ok);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.pausa-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.pausa-state.on {
+	border-color: var(--warnline);
+	color: var(--warn);
+}
+
+.pausa-actions {
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.pausa-confirm .hint {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--err);
+}
+
+.pausa-box > .alert {
+	margin: 0;
+}
+
+/* Obiettivi: una scheda per obiettivo. */
+.obj-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.obj {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--bg);
+}
+
+.obj-done {
+	background: var(--okbg);
+	border-color: #bbf7d0;
+}
+
+.obj-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.obj-label {
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.obj-field .hint {
+	margin: 0;
+}
+
+.obj-two {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.obj-cadenza {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+	gap: 6px;
+}
+
+/* «Per chi» e «Stato»: scelte come etichette tonde, accese in verde acqua. */
+.obj-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pick-chip {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 11px;
+	border: 1px solid var(--line-strong);
+	border-radius: 99px;
+	background: var(--surf);
+	color: var(--txt);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	transition:
+		background-color var(--t),
+		border-color var(--t);
+}
+
+.pick-chip:hover {
+	border-color: var(--mut);
+}
+
+.pick-chip.pick-on {
+	border-color: var(--pri);
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.pick-chip input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.pick-chip:focus-visible,
+.pick-chip:has(input:focus-visible) {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+.obj .field {
+	min-width: 0;
+}
+
+.obj-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+/* Lettura di un obiettivo: barra del traguardo, chi lo segue, i punti. */
+.obj-view > .box-title {
+	margin-bottom: 10px;
+}
+
+.obj-card {
+	scroll-margin-top: 12px;
+	background: var(--surf);
+}
+
+.obj-card:target {
+	box-shadow: 0 0 0 4px var(--sel);
+	border-color: var(--pri);
+}
+
+.obj-card.obj-done {
+	background: var(--okbg);
+}
+
+.obj-card.obj-paused {
+	background: var(--soft);
+}
+
+.obj-read-head {
+	justify-content: space-between;
+}
+
+.obj-read-title {
+	margin: 0;
+	flex: 1;
+	min-width: min(100%, 12em);
+	font-size: 15px;
+}
+
+.obj-scadenza {
+	white-space: nowrap;
+}
+
+.obj-desc {
+	margin: 0;
+	color: var(--mut-strong);
+	overflow-wrap: anywhere;
+}
+
+.obj-bar-wrap {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.obj-bar {
+	flex: 1;
+	height: 7px;
+	overflow: hidden;
+	border-radius: 4px;
+	background: var(--line);
+}
+
+.obj-bar i {
+	display: block;
+	height: 100%;
+	background: var(--pri);
+	transition: width var(--t);
+}
+
+.obj-bar-over i {
+	background: var(--live);
+}
+
+.obj-over {
+	flex: none;
+	color: var(--ok);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.obj-misura {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 2px 12px;
+}
+
+.obj-chi {
+	margin: 0;
+}
+
+.obj-chi b {
+	color: var(--txt);
+}
+
+.obj-avviso {
+	margin: 0;
+	padding: 6px 10px;
+	border: 1px solid var(--warnline);
+	border-radius: var(--r-sm);
+	background: var(--warnbg);
+	color: var(--warn);
+	font-size: 13px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.obj-run {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+}
+
+.obj-run .alert {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+.obj-punti {
+	display: flex;
+	flex-direction: column;
+	margin-top: 4px;
+}
+
+.obj-punti-title {
+	margin: 0 0 4px;
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.obj-punto {
+	padding: 10px 0 2px;
+	border-top: 1px solid var(--line);
+}
+
+.obj-punto > summary {
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.obj-punto:not([open]) > summary {
+	color: var(--mut-strong);
+	font-weight: 500;
+}
+
+.obj-punto[open] > summary {
+	margin-bottom: 6px;
+}
+
+.obj-punto .md {
+	overflow-wrap: anywhere;
+}
+
+.obj-proposti-title {
+	margin: 8px 0 4px;
+	font-size: 13px;
+}
+
+.obj-proposti {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0 0 6px;
+	padding: 0;
+	list-style: none;
+}
+
+.obj-proposti li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-width: 0;
+}
+
+.obj-proposto-agente {
+	font-weight: 600;
+}
+
+.obj-proposto-titolo {
+	flex: 1;
+	min-width: min(100%, 12em);
+	overflow-wrap: anywhere;
+}
+
+.obj-punto-task {
+	display: inline-block;
+	margin-bottom: 6px;
+	color: var(--pri-strong);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+/* Sulla Dashboard: l'azienda in cima. */
+.dash-azienda {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+	gap: 14px 24px;
+}
+
+.dash-azienda h2 {
+	margin: 0 0 6px;
+}
+
+.dash-mission {
+	max-height: 9em;
+	overflow: hidden;
+}
+
+.dash-mission.md > :first-child {
+	margin-top: 0;
+}
+
+.dash-goals {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dash-goals .hint {
+	display: block;
+}
+
+.dash-last {
+	margin: 10px 0 0;
+}
+
+.dash-more {
+	display: inline-block;
+	margin-top: 6px;
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.dash-live.dash-paused {
+	border-color: var(--warnline);
+	background: var(--warnbg);
+	color: var(--warn);
+	text-decoration: none;
+}
+
+/* «In pausa» porta alla Pausa in Impostazioni › Azienda. */
+a.dash-live.dash-paused:hover {
+	text-decoration: underline;
+}
+
+a.dash-live.dash-paused:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+}
+
+.dash-top-side {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+@media (max-width: 767px) {
+	.obj-two {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* Campi a 16 px (niente zoom su iOS) e bersagli di 44 px. */
+	.obj .field {
+		font-size: 16px;
+	}
+
+	.obj input.field,
+	.obj select.field {
+		min-height: 44px;
+	}
+
+	.pick-chip {
+		min-height: 44px;
+		padding: 6px 14px;
+		font-size: 14px;
+	}
+
+	.obj-punto > summary,
+	.obj-punto-task,
+	.dash-more {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.obj-punto > summary {
+		display: flex;
+	}
+
+	.obj-run .btn {
+		min-height: 44px;
+	}
+
+	.obj-proposti li > a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.dash-azienda {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pausa-actions .btn {
+		min-height: 44px;
+	}
+}

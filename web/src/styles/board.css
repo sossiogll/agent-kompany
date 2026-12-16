@@ -1,0 +1,403 @@
+/*
+ * Bacheca dei task (bozza direzioni.html, A): intestazione con la ricerca,
+ * striscia «Aspetta te», quattro colonne con pallino e conteggio, schede.
+ */
+
+/* La ricerca: la lente e il campo in un riquadro bianco. */
+.search {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 220px;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	color: var(--mut);
+	transition: border-color var(--t);
+}
+
+.search:focus-within {
+	border-color: var(--pri-strong);
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+.search input {
+	flex: 1;
+	min-width: 0;
+	padding: 7px 0;
+	border: 0;
+	background: transparent;
+	color: var(--txt);
+	line-height: 1.45;
+	outline: none;
+}
+
+.search input::placeholder {
+	color: var(--mut);
+	opacity: 1;
+}
+
+/* La striscia «Aspetta te»: arancio, solo per ciò che aspetta Alessandro. */
+.inbox {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 14px;
+	padding: 10px 12px;
+	border: 1px solid var(--warnline);
+	border-radius: var(--r);
+	background: var(--warnbg);
+	color: var(--txt);
+}
+
+.inbox-icon {
+	color: var(--warn);
+}
+
+.inbox-text {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.inbox-text b {
+	color: var(--warn);
+}
+
+.inbox-open {
+	text-decoration: none;
+}
+
+/* La seconda riga: i task del Backlog pronti da avviare, nel verde acqua. */
+.inbox-ready {
+	border-color: var(--line);
+	background: var(--sel);
+}
+
+.inbox-ready .inbox-icon,
+.inbox-ready .inbox-text b {
+	color: var(--pri-strong);
+}
+
+/* Le colonne */
+.board {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 12px;
+	align-items: start;
+}
+
+.column {
+	min-width: 0;
+	min-height: 120px;
+	border-radius: var(--r);
+	transition:
+		background var(--t),
+		box-shadow var(--t);
+}
+
+/* Trascinando una scheda: la colonna che la accetta, e quella sotto il puntatore. */
+.column.drop-ok {
+	box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.column.drop-on {
+	background: var(--sel);
+	box-shadow: 0 0 0 2px var(--pri);
+}
+
+.task-card.movable {
+	cursor: grab;
+}
+
+.task-card.movable:active {
+	cursor: grabbing;
+}
+
+/* Sopra il link del titolo che copre la scheda, come il nome dell'agente. */
+.task-card-move {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	align-self: flex-start;
+	margin-top: 2px;
+	padding: 4px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--surf);
+	color: var(--pri-strong);
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background var(--t);
+}
+
+.task-card-move:hover {
+	background: var(--sel);
+}
+
+.task-card-move:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+.col-dot-backlog {
+	background: var(--col-backlog);
+}
+
+/* Cinque colonne strette fra tablet e schermo piccolo: tre per riga. */
+@media (min-width: 768px) and (max-width: 1199px) {
+	.board {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+.col-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: 0 0 8px;
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.col-count {
+	margin-left: auto;
+	font-weight: 500;
+}
+
+.col-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+.col-dot-da-fare {
+	background: var(--col-da-fare);
+}
+
+.col-dot-in-lavorazione {
+	background: var(--col-in-lavorazione);
+}
+
+.col-dot-da-confermare {
+	background: var(--col-da-confermare);
+}
+
+.col-dot-fatto {
+	background: var(--col-fatto);
+}
+
+/* Le schede */
+.task-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 8px;
+	padding: 10px 11px;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+	box-shadow: var(--sh);
+	transition:
+		border-color var(--t),
+		box-shadow var(--t);
+}
+
+.task-card:hover {
+	border-color: var(--line-strong);
+}
+
+/* Da confermare: il bordo arancio, doppio. */
+.task-card.attention {
+	border-color: var(--warnline);
+	box-shadow:
+		0 0 0 1px var(--warnline) inset,
+		var(--sh);
+}
+
+.task-card-title {
+	color: var(--txt);
+	font-weight: 600;
+	line-height: 1.35;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+/* Tutta la scheda apre il task; il link all'agente resta sopra. */
+.task-card-title::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.task-card-title:focus-visible {
+	outline: none;
+}
+
+.task-card-title:focus-visible::after {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+	border-radius: var(--r);
+}
+
+/* In lavorazione: l'ultima riga del diario, scritta dall'agente (solo testo). */
+.task-card-now {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	margin: 0;
+	padding: 6px 8px;
+	border-radius: 6px;
+	background: var(--sel);
+	color: var(--txt);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.task-card-now svg {
+	margin-top: 1px;
+	color: var(--live);
+}
+
+.task-card-now span {
+	display: -webkit-box;
+	min-width: 0;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+/* Se non c'è posto, minuti e costo vanno a capo invece di tagliare il nome. */
+.task-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-width: 0;
+	color: var(--mut);
+	font-size: 12px;
+}
+
+.task-card-agent {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: inherit;
+	text-decoration: none;
+}
+
+.task-card-agent:hover .task-card-who {
+	color: var(--txt);
+	text-decoration: underline;
+}
+
+.task-card-who {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	transition: color var(--t);
+}
+
+.task-card-side {
+	flex: none;
+	margin-left: auto;
+	white-space: nowrap;
+}
+
+/* Il Backlog in due gruppi, «Pronti» e «In attesa»: un'intestazione piccola. */
+.col-group + .col-group {
+	margin-top: 14px;
+}
+
+.col-group-head {
+	margin: 0 0 6px;
+	color: var(--mut-strong);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+/*
+ * L'attesa più vincolante di una scheda (e nell'Elenco): una riga sola, il
+ * testo lungo si accorcia con i puntini, «+N» resta intero.
+ */
+.attesa-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	margin: 0;
+	color: var(--mut-strong);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.attesa-line svg {
+	flex: none;
+}
+
+.attesa-line-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.attesa-line-more {
+	flex: none;
+	padding: 0 6px;
+	border-radius: 99px;
+	background: var(--soft);
+	font-weight: 600;
+}
+
+/* La conferma prima di spostare in Da fare un task che aspetta ancora. */
+.move-attese-text {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Sotto i 768 px: una colonna sotto l'altra, la ricerca su una riga sua, bersagli di 44 px. */
+@media (max-width: 767px) {
+	.search {
+		order: 3;
+		flex-basis: 100%;
+		width: auto;
+	}
+
+	.search input {
+		min-height: 44px;
+		/* Sotto i 16 px Safari ingrandisce la pagina quando il campo prende il focus. */
+		font-size: 16px;
+	}
+
+	.board {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 16px;
+	}
+
+	.task-card-agent,
+	.task-card-move {
+		min-height: 44px;
+	}
+
+	.task-card-meta,
+	.attesa-line {
+		font-size: 13px;
+	}
+}

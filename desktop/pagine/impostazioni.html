@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="it">
+	<head>
+		<meta charset="utf-8" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Impostazioni dell'app</title>
+		<link rel="stylesheet" href="impostazioni.css" />
+	</head>
+	<body>
+		<main>
+			<h1>Impostazioni dell'app</h1>
+			<p id="suggerimento" class="suggerimento" hidden></p>
+			<form id="modulo" novalidate>
+				<fieldset>
+					<legend>Dove gira ai-company</legend>
+					<label class="scelta"><input type="radio" name="modo" value="locale" /> Questo Mac</label>
+					<label class="scelta"><input type="radio" name="modo" value="server" /> Un server</label>
+				</fieldset>
+
+				<div class="campo">
+					<label for="indirizzo">Indirizzo del server</label>
+					<input id="indirizzo" name="indirizzo" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://ai.esempio.it" aria-describedby="errore-indirizzo" />
+					<p id="errore-indirizzo" class="errore" role="alert"></p>
+				</div>
+
+				<div class="campo">
+					<span class="etichetta">Repository del sito</span>
+					<div class="riga">
+						<code id="repository" class="percorso"></code>
+						<button id="scegli" type="button">Scegli…</button>
+						<button id="togli" type="button">Togli</button>
+					</div>
+					<p class="nota">La cartella del repository del sito (bg_qr-codes). Serve con «Questo Mac».</p>
+				</div>
+
+				<div class="campo">
+					<label for="claude">Percorso di claude</label>
+					<input id="claude" name="claude" type="text" autocomplete="off" spellcheck="false" placeholder="Vuoto: lo cerco da solo" aria-describedby="claude-trovato" />
+					<p id="claude-trovato" class="nota"></p>
+					<p id="errore-claude" class="errore" role="alert"></p>
+				</div>
+
+				<div class="campo">
+					<label for="codex">Percorso di codex</label>
+					<input id="codex" name="codex" type="text" autocomplete="off" spellcheck="false" placeholder="Vuoto: lo cerco da solo" aria-describedby="codex-trovato codex-nota" />
+					<p id="codex-trovato" class="nota"></p>
+					<p id="codex-nota" class="nota">Codex fa lavorare i dipendenti GPT. Basta una delle due AI: claude o codex.</p>
+					<p id="errore-codex" class="errore" role="alert"></p>
+				</div>
+
+				<div class="campo">
+					<span class="etichetta">node</span>
+					<p id="node-trovato" class="nota"></p>
+					<p class="nota">Serve allo sviluppatore e al browser degli agenti: lo cerco nel PATH di login.</p>
+				</div>
+
+				<label class="scelta"><input id="avvioAlLogin" name="avvioAlLogin" type="checkbox" /> Avvia al login</label>
+
+				<div class="azioni">
+					<button id="salva" class="principale" type="submit">Salva</button>
+					<p id="stato" class="stato" role="status"></p>
+				</div>
+			</form>
+		</main>
+		<script src="impostazioni.js"></script>
+	</body>
+</html>

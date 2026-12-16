@@ -1,0 +1,505 @@
+/*
+ * Documenti: l'archivio con l'albero delle cartelle a sinistra e l'elenco a
+ * destra, la pagina del documento con l'anteprima, i documenti consegnati
+ * nel dettaglio del task. Sotto i 720 px l'albero diventa una tendina.
+ * Il testo piccolo e grigio è --mut-strong: --mut su --bg non arriva a 4,5.
+ */
+
+.ar-page,
+.ar-doc-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.ar-page .page-head,
+.ar-doc-page .page-head {
+	margin: 0;
+}
+
+/* Un link che sembra un pulsante: senza sottolineatura. */
+.ar-doc-page a.btn,
+.deliv-link {
+	text-decoration: none;
+}
+
+.ar-layout {
+	display: grid;
+	grid-template-columns: 230px minmax(0, 1fr);
+	align-items: start;
+	gap: 14px;
+}
+
+.ar-main {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+/* L'albero delle cartelle */
+.ar-tree {
+	padding: 8px;
+}
+
+.ar-tree-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ar-folder-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.ar-folder-nested {
+	padding-left: calc(var(--depth, 0) * 14px);
+}
+
+.ar-folder {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: transparent;
+	color: var(--txt);
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--t);
+}
+
+.ar-folder:hover {
+	background: var(--bg);
+}
+
+.ar-folder .lucide {
+	color: var(--mut-strong);
+}
+
+.ar-folder.on {
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.ar-folder.on .lucide {
+	color: var(--pri-strong);
+}
+
+.ar-folder-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ar-folder-count {
+	flex: none;
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.ar-folder.on .ar-folder-count {
+	color: var(--pri-strong);
+}
+
+/* Il menu di una cartella: «…» e le sue voci. */
+.ar-menu-box {
+	position: relative;
+	flex: none;
+}
+
+.ar-menu-btn {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: transparent;
+	color: var(--mut-strong);
+	cursor: pointer;
+	transition: background-color var(--t);
+}
+
+.ar-menu-btn:hover,
+.ar-menu-btn[aria-expanded="true"] {
+	background: var(--soft);
+	color: var(--txt);
+}
+
+.ar-menu {
+	position: absolute;
+	z-index: 20;
+	top: calc(100% + 4px);
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	min-width: 190px;
+	padding: 4px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.ar-menu-item {
+	padding: 7px 9px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: transparent;
+	color: var(--txt);
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ar-menu-item:hover {
+	background: var(--bg);
+}
+
+.ar-menu-item.danger {
+	color: var(--err);
+}
+
+/* Il modulo sotto la cartella: nome, madre o conferma. */
+.ar-folder-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 4px 0 6px;
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+}
+
+.ar-folder-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.ar-folder-field .field {
+	background: var(--surf);
+	font-size: 13px;
+}
+
+.ar-folder-confirm,
+.ar-folder-alert {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.ar-tree > .ar-folder-new {
+	margin-top: 6px;
+}
+
+/* Sul telefono: la tendina, il menu della cartella scelta e «+ Cartella». */
+.ar-folder-bar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.ar-folder-bar-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.ar-folder-select {
+	flex: 1;
+	min-width: 0;
+}
+
+.ar-folder-select .field {
+	min-height: 44px;
+	background: var(--surf);
+	/* Sotto i 16 px Safari ingrandisce la pagina quando il campo prende il focus. */
+	font-size: 16px;
+}
+
+.ar-folder-bar .ar-menu-btn {
+	width: 44px;
+	height: 44px;
+}
+
+/* I filtri sopra l'elenco */
+.ar-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 18px;
+	min-width: 0;
+}
+
+.ar-filter {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+	min-width: 0;
+}
+
+.ar-filter-label {
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.ar-filter .field {
+	width: auto;
+	max-width: 100%;
+	padding: 5px 8px;
+	background: var(--surf);
+	font-size: 13px;
+}
+
+.ar-tag-chip {
+	padding: 2px 4px 2px 8px;
+}
+
+/* L'elenco: la tabella scorre di lato dentro il riquadro, la pagina no. */
+.ar-table {
+	min-width: 680px;
+}
+
+.ar-title a {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.ar-file-name {
+	color: var(--mut-strong);
+	font-family: var(--mono);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.ar-title .ar-file-name {
+	display: block;
+	margin-top: 1px;
+}
+
+.ar-tags {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.ar-tag {
+	padding: 1px 7px;
+	border-radius: 6px;
+	background: var(--soft);
+	color: var(--txt);
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.ar-formato {
+	color: var(--mut-strong);
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+/* La pagina del documento */
+.ar-doc-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.ar-doc-head .page-title {
+	flex: 1;
+	min-width: 0;
+	font-weight: 700;
+}
+
+.ar-meta-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	gap: 12px 18px;
+	margin: 0;
+}
+
+.ar-meta-list dt {
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.ar-meta-list dd {
+	margin: 2px 0 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ar-meta > .actions {
+	margin-top: 14px;
+}
+
+.ar-details {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+
+.ar-details .field,
+.ar-editor .field {
+	background: var(--surf);
+}
+
+.ar-confirm,
+.ar-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ar-confirm .hint {
+	margin: 0;
+	color: var(--txt);
+	font-size: 13px;
+}
+
+.ar-preview {
+	min-width: 0;
+}
+
+.ar-md {
+	overflow-wrap: anywhere;
+}
+
+.ar-pre {
+	max-height: 70vh;
+	margin: 0;
+	overflow: auto;
+	font-family: var(--mono);
+	font-size: 13px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ar-img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+}
+
+.ar-video {
+	display: block;
+	max-width: 100%;
+	max-height: 70vh;
+	margin: 0 auto;
+	background: #000;
+}
+
+.ar-pdf-note {
+	margin: 0 0 8px;
+}
+
+.ar-pdf-note a {
+	font-weight: 600;
+}
+
+.ar-pdf {
+	display: block;
+	width: 100%;
+	height: 75vh;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: var(--bg);
+}
+
+.ar-file {
+	padding: 6px;
+	background: var(--surf);
+}
+
+/* Nel dettaglio del task: il documento si apre qui sotto, «Apri» porta all'archivio. */
+.deliv {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.deliv .doc-row {
+	flex: 1;
+}
+
+.deliv-row {
+	text-decoration: none;
+}
+
+.deliv-link {
+	flex: none;
+}
+
+@media (max-width: 719px) {
+	.ar-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* Sul telefono: bersagli di 44 px, campi a 16 px (Safari non ingrandisce). */
+@media (max-width: 767px) {
+	/* Con .tf: più forte di «.tf select.field», alto 40 px. */
+	.ar-filter .field,
+	.ar-upload .tf .field,
+	.ar-details .tf .field,
+	.ar-folder-form .field {
+		min-height: 44px;
+		font-size: 16px;
+	}
+
+	.ar-title a,
+	.ar-meta-list a,
+	.ar-pdf-note a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.ar-menu-item {
+		min-height: 44px;
+	}
+
+	.ar-folder {
+		min-height: 44px;
+	}
+
+	.ar-table {
+		min-width: 600px;
+	}
+
+	.ar-pdf {
+		height: 60vh;
+	}
+}

@@ -1,0 +1,337 @@
+/*
+ * L'ufficio in 3D: il canvas a sinistra, l'elenco della squadra a destra
+ * (sotto, sul telefono). Nomi e fumetti stanno sopra il canvas; la scena li
+ * sposta con transform dal CSSOM, qui c'è solo il loro aspetto.
+ */
+.office-page {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.office-head {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.office-hint {
+	margin: 4px 0 0;
+}
+
+.office-pausa {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	margin: 0;
+	padding: 6px 11px;
+	border: 1px solid var(--warnline);
+	border-radius: var(--r-sm);
+	background: var(--warnbg);
+	color: var(--warn);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.office-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 270px;
+	gap: 16px;
+	align-items: start;
+}
+
+/* Il palco: un fondo chiaro che sfuma, il plastico dell'ufficio ci galleggia sopra. */
+.office-stage {
+	position: relative;
+	height: clamp(460px, calc(100vh - 130px), 860px);
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: radial-gradient(
+		ellipse 70% 60% at 50% 42%,
+		var(--surf) 0%,
+		var(--sel) 62%,
+		var(--bg) 100%
+	);
+	box-shadow: var(--sh);
+}
+
+.office-gl {
+	position: absolute;
+	inset: 0;
+}
+
+.office-canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+	touch-action: none;
+}
+
+.office-labels {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.office-label {
+	position: absolute;
+	top: 0;
+	left: 0;
+	will-change: transform;
+}
+
+/* Il punto della scena è la base del nome: tutto sale sopra. */
+.office-label-inner {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+	transform: translate(-50%, -100%);
+}
+
+.office-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px 2px 6px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--surf);
+	box-shadow: var(--sh);
+	color: var(--txt);
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+	transition:
+		border-color var(--t),
+		color var(--t),
+		transform var(--t);
+}
+
+.office-label[data-hover] .office-name {
+	border-color: var(--pri);
+	color: var(--pri-strong);
+	transform: scale(1.08);
+}
+
+.office-label[data-stato="disattivato"] .office-name {
+	border-style: dashed;
+	border-color: var(--line-strong);
+	background: var(--soft);
+	color: var(--mut-strong);
+	box-shadow: none;
+}
+
+/* Il fumetto, con la punta verso la testa. */
+.office-bubble {
+	position: relative;
+	max-width: 176px;
+	margin: 0;
+	padding: 6px 10px;
+	border: 1px solid var(--line);
+	border-radius: 11px;
+	background: var(--surf);
+	box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+	color: var(--txt);
+	font-size: 11.5px;
+	line-height: 1.35;
+	animation: office-pop 260ms ease-out;
+}
+
+.office-bubble::after {
+	content: "";
+	position: absolute;
+	bottom: -5px;
+	left: 50%;
+	width: 8px;
+	height: 8px;
+	border-right: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
+	background: inherit;
+	transform: translateX(-50%) rotate(45deg);
+}
+
+.office-bubble-text {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow-wrap: anywhere;
+}
+
+.office-bubble-lavoro {
+	border-color: var(--pri);
+	box-shadow:
+		0 0 0 3px var(--sel),
+		0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.office-bubble-lavoro::after {
+	border-color: var(--pri);
+}
+
+.office-bubble-coda,
+.office-bubble-aspetta {
+	min-width: 28px;
+	padding: 2px 9px;
+	font-size: 15px;
+	font-weight: 700;
+	text-align: center;
+}
+
+.office-bubble-coda {
+	color: var(--mut-strong);
+}
+
+.office-bubble-aspetta {
+	border-color: var(--warnline);
+	background: var(--warnbg);
+	color: var(--warn);
+	animation:
+		office-pop 260ms ease-out,
+		office-hop 1.4s ease-in-out 260ms infinite;
+}
+
+/* Le note da rivedere sopra la libreria: un avviso fermo, non un agente che aspetta. */
+.office-bubble-rivedere {
+	padding: 3px 9px;
+	border-color: var(--warnline);
+	background: var(--warnbg);
+	color: var(--warn);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.office-bubble-rivedere::after {
+	border-color: var(--warnline);
+}
+
+.office-label-cervello .office-name svg {
+	color: var(--pri-strong);
+}
+
+.office-bubble-aspetta::after {
+	border-color: var(--warnline);
+}
+
+@keyframes office-pop {
+	from {
+		opacity: 0;
+		transform: translateY(4px) scale(0.9);
+	}
+}
+
+@keyframes office-hop {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-3px);
+	}
+}
+
+.office-no3d {
+	margin: 0;
+	padding: 14px 16px;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+	color: var(--mut-strong);
+}
+
+/* L'elenco accessibile: chi c'è, cosa fa, il link alla sua pagina. */
+.office-list {
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+	box-shadow: var(--sh);
+}
+
+.office-list-title {
+	margin: 0 0 8px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.office-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.office-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	padding: 6px 8px;
+	border-radius: var(--r-sm);
+	color: var(--txt);
+	text-decoration: none;
+	transition: background-color var(--t);
+}
+
+.office-row:hover {
+	background: var(--soft);
+}
+
+/* Il Cervello in fondo all'elenco: la libreria dell'ufficio. */
+.office-row-cervello {
+	margin-top: 6px;
+	border-top: 1px solid var(--line);
+	border-radius: 0 0 var(--r-sm) var(--r-sm);
+	padding-top: 10px;
+}
+
+.office-row-icon {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--sel);
+	color: var(--pri-strong);
+}
+
+.office-row-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.office-row-name {
+	font-weight: 600;
+}
+
+.office-row-state {
+	color: var(--mut-strong);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 1099px) {
+	.office-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 767px) {
+	.office-stage {
+		height: 380px;
+	}
+
+	.office-bubble {
+		max-width: 140px;
+		font-size: 11px;
+	}
+}

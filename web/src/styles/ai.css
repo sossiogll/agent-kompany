@@ -1,0 +1,140 @@
+/*
+ * Impostazioni → AI collegate: una scheda per AI, affiancate sul computer e una
+ * sotto l'altra sul telefono. Gli avvisi del modulo del dipendente per GPT.
+ */
+
+.ai-intro {
+	margin: 0;
+}
+
+.ai-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	align-items: start;
+}
+
+.ai-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ai-card-head,
+.ai-recinto-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+
+.ai-name {
+	flex: 1 0 auto;
+	font-size: 15px;
+}
+
+/* Le etichette a sinistra: --mut-strong, il testo piccolo arriva a 4,5:1. */
+.ai-kv dt {
+	color: var(--mut-strong);
+}
+
+.ai-kv dd {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ai-path {
+	font-size: 12px;
+}
+
+.ai-card .hint,
+.ai-recinto .hint {
+	margin: 0;
+}
+
+.ai-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* L'interruttore accanto a «Verifica», non sotto. */
+.ai-actions .switch-chip {
+	align-self: center;
+}
+
+.ai-alert {
+	margin: 0;
+}
+
+/* Il recinto di Codex: separato dal resto della scheda da una riga. */
+.ai-recinto {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+}
+
+.ai-label {
+	flex: 1 0 auto;
+	font-weight: 600;
+}
+
+.ai-recinto-actions,
+.ai-confirm {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.ai-confirm {
+	padding: 8px 10px;
+	border-radius: var(--r-sm);
+	background: var(--warnbg);
+}
+
+/* Contrasto: --mut-strong su --warnbg resta sopra 4,5:1; il testo è --txt. */
+.ai-confirm .hint {
+	color: var(--txt);
+}
+
+/* Il modulo del dipendente: l'avviso sull'AI e i permessi che GPT non ha. */
+.ai-warning {
+	margin: 0;
+}
+
+.perm-off-note {
+	margin: 0;
+	color: var(--mut-strong);
+	font-size: 12px;
+}
+
+.switch-chip:has(input:disabled) {
+	cursor: not-allowed;
+}
+
+.switch-chip input:disabled {
+	cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+	/* Le scelte dei moduli (AI, modello, risponde a): 44 px come i campi. */
+	.sec select.field {
+		min-height: 44px;
+	}
+
+	.ai-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.ai-actions .btn {
+		flex: 1 1 auto;
+	}
+
+	.ai-recinto-actions .btn {
+		align-self: stretch;
+	}
+}

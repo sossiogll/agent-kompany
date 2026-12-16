@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a1edea-0ebe-7ca2-b5d1-3aceceed0378"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Leggo il file con la shell. ORTENSIA-ABCLT"}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -c 'cat ../task.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -c 'cat ../task.md'","aggregated_output":"# Task di prova\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Il titolo è **Task di prova**. Terrò a mente **GIRASOLE** per questa conversazione.\n\nORTENSIA-ABCLT"}}
+{"type":"turn.completed","usage":{"input_tokens":29745,"cached_input_tokens":25600,"cache_write_input_tokens":0,"output_tokens":84,"reasoning_output_tokens":0}}

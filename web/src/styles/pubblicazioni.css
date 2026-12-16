@@ -1,0 +1,1038 @@
+/*
+ * Pubblicazioni (bozze vista-principale.html, B, e scheda.html): l'elenco per
+ * campagna, il calendario con «Da sistemare», la scheda di un'uscita e il suo
+ * modulo. Sotto i 720 px il calendario è un elenco per giorno; la riga
+ * dell'elenco va a capo tenendo in vista miniatura e stato.
+ * Il testo piccolo e grigio è --mut-strong: --mut su --bg non arriva a 4,5.
+ */
+
+.pub-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.pub-page .page-head {
+	margin: 0;
+}
+
+/* Un link che sembra un pulsante: senza sottolineatura. */
+.pub-page a.btn,
+.inbox-pub a.btn {
+	text-decoration: none;
+}
+
+.pub-toolbar {
+	justify-content: flex-start;
+}
+
+/* Il quadratino del canale, con la sigla. */
+.pub-net-box {
+	display: inline-flex;
+	flex: none;
+}
+
+.pub-net {
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 5px;
+	background: var(--mut-strong);
+	color: #fff;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.pub-net-lg {
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+	font-size: 12px;
+}
+
+.pub-net-linkedin {
+	background: #0a66c2;
+}
+
+.pub-net-facebook {
+	background: #1464d2;
+}
+
+.pub-net-instagram {
+	background: #b8327c;
+}
+
+.pub-net-youtube {
+	background: #c40000;
+}
+
+.pub-net-tiktok {
+	background: var(--txt);
+}
+
+/* Gli stati: «Pronto» nel verde acqua scurito, che sul suo fondo arriva a 5,3:1. */
+.pub-chips {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	vertical-align: middle;
+}
+
+.pub-stato {
+	font-weight: 600;
+}
+
+.pub-stato-pronto {
+	color: var(--pri-strong);
+}
+
+/* Le miniature: 4:5, come i post; il posto vuoto a righe. */
+.pub-thumb {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 44px;
+	height: 55px;
+	border-radius: 5px;
+	background: var(--soft);
+	color: var(--mut-strong);
+	object-fit: cover;
+	font-family: var(--mono);
+	font-size: 10px;
+	overflow: hidden;
+}
+
+.pub-thumb-vuota {
+	background: repeating-linear-gradient(
+		45deg,
+		var(--soft),
+		var(--soft) 4px,
+		var(--line) 4px,
+		var(--line) 8px
+	);
+}
+
+.pub-thumb-sm {
+	width: 36px;
+	height: 45px;
+}
+
+.pub-box-title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+/* --- L'elenco per campagna --- */
+
+.pub-gruppi {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.pub-campagna {
+	padding: 0;
+}
+
+.pub-campagna-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 8px 10px 8px 14px;
+}
+
+.pub-campagna:has(.pub-rows) .pub-campagna-head,
+.pub-campagna:has(.pub-campagna-form) .pub-campagna-head {
+	border-bottom: 1px solid var(--line);
+}
+
+.pub-campagna-title,
+.pub-campagna-toggle {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 10px;
+	min-width: 0;
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pub-campagna-toggle {
+	align-items: center;
+	padding: 4px 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pub-campagna-toggle:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+.pub-caret {
+	flex: none;
+	color: var(--mut-strong);
+	transition: transform var(--t);
+}
+
+.pub-caret.open {
+	transform: rotate(90deg);
+}
+
+.pub-campagna-nome {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.pub-campagna-conto {
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.pub-campagna-link {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 3px;
+	color: var(--pri-strong);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.pub-campagna-form {
+	margin: 8px 12px;
+}
+
+.pub-menu-note {
+	max-width: 190px;
+	margin: 0;
+	padding: 7px 9px;
+}
+
+.pub-rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pub-rows li + li .pub-row {
+	border-top: 1px solid var(--soft);
+}
+
+.pub-row {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr) auto auto;
+	grid-template-areas: "thumb main when stato";
+	align-items: center;
+	gap: 6px 12px;
+	padding: 7px 14px;
+	color: inherit;
+	text-decoration: none;
+	transition: background-color var(--t);
+}
+
+.pub-row:hover {
+	background: var(--bg);
+}
+
+.pub-row:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: -2px;
+}
+
+.pub-row > .pub-thumb {
+	grid-area: thumb;
+}
+
+.pub-row-main {
+	display: flex;
+	grid-area: main;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.pub-row-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.pub-row-account {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pub-row-text {
+	overflow: hidden;
+	color: var(--mut-strong);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pub-row-when {
+	grid-area: when;
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.pub-row-stato {
+	display: flex;
+	grid-area: stato;
+	justify-content: flex-end;
+}
+
+/* --- Il calendario --- */
+
+.pub-cal-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.pub-day {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	padding: 6px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+}
+
+.pub-cal-week .pub-day {
+	min-height: 190px;
+}
+
+.pub-cal-month .pub-day {
+	min-height: 96px;
+}
+
+.pub-day.today {
+	border-color: var(--pri-strong);
+	box-shadow: 0 0 0 1px var(--pri-strong);
+}
+
+.pub-day.outside {
+	background: var(--bg);
+}
+
+.pub-day.outside .pub-day-head {
+	color: var(--mut);
+}
+
+.pub-day-head {
+	color: var(--mut-strong);
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+.pub-today {
+	color: var(--pri-strong);
+	text-transform: none;
+}
+
+.pub-ev {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	min-width: 0;
+	padding: 5px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	color: inherit;
+	font-size: 11px;
+	text-decoration: none;
+	transition: border-color var(--t);
+}
+
+.pub-ev:hover {
+	border-color: var(--line-strong);
+}
+
+.pub-ev:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+.pub-ev .chip {
+	white-space: normal;
+}
+
+.pub-ev-thumb {
+	width: 100%;
+	height: auto;
+	max-height: 120px;
+	aspect-ratio: 4 / 5;
+}
+
+.pub-ev-time {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.pub-ev-account {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--mut-strong);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Sul telefono: un elenco per giorno. */
+.pub-cal-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.pub-cal-list-day {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+}
+
+.pub-cal-list-day.today {
+	border-color: var(--pri-strong);
+}
+
+.pub-cal-list-day .hint {
+	margin: 0;
+}
+
+.pub-cal-list-head {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.pub-cal-list-items {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.pub-cal-list-items .pub-ev {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: 4px 10px;
+	min-height: 44px;
+	font-size: 13px;
+}
+
+.pub-cal-list-items .pub-ev .pub-chips {
+	grid-column: 1 / -1;
+}
+
+.pub-cal-empty {
+	margin: 0;
+}
+
+/* «Da sistemare»: in ritardo e senza data. */
+.pub-sistemare {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	border-style: dashed;
+}
+
+.pub-sistemare .hint {
+	margin: 0;
+}
+
+.pub-sistemare-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pub-sistemare-item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-height: 36px;
+	padding: 4px 6px;
+	border-radius: var(--r-sm);
+	color: inherit;
+	text-decoration: none;
+}
+
+.pub-sistemare-item:hover {
+	background: var(--bg);
+}
+
+.pub-sistemare-text {
+	flex: 1 1 220px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* --- La scheda --- */
+
+.pub-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 10px 14px;
+}
+
+.pub-head-text {
+	flex: 1 1 280px;
+	min-width: 0;
+}
+
+.pub-head-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 700;
+}
+
+.pub-meta {
+	margin: 4px 0 0;
+	color: var(--mut-strong);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
+/* «Prima di pubblicare»: il riquadro giallo della bozza. */
+.pub-warn {
+	padding: 10px 12px;
+	border: 1px solid var(--warnline);
+	border-radius: var(--r);
+	background: var(--warnbg);
+	overflow-wrap: anywhere;
+}
+
+.pub-warn b {
+	color: var(--warn);
+}
+
+.pub-warn ul {
+	margin: 4px 0 0;
+	padding-left: 18px;
+}
+
+.pub-warn li + li {
+	margin-top: 2px;
+}
+
+.pub-cols {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+	align-items: start;
+	gap: 14px;
+}
+
+.pub-col {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.pub-box {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.pub-box-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px 10px;
+}
+
+.pub-pre {
+	margin: 0;
+	font-family: inherit;
+	font-size: 13px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.pub-pre-closed {
+	max-height: 230px;
+	overflow: hidden;
+}
+
+/* Il testo lungo sfuma in fondo: «Mostra tutto» lo apre. */
+.pub-fade {
+	mask-image: linear-gradient(#000 75%, transparent);
+}
+
+.pub-url {
+	margin: 0;
+	font-family: var(--mono);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+/* Le grafiche: la striscia in ordine e, sotto, quella scelta in grande. */
+.pub-strip {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pub-strip-item {
+	position: relative;
+	display: block;
+	width: 100%;
+	padding: 2px;
+	border: 2px solid transparent;
+	border-radius: 7px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.pub-strip-item .pub-thumb {
+	display: grid;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 4 / 5;
+}
+
+.pub-strip-item.on {
+	border-color: var(--pri-strong);
+}
+
+.pub-strip-item:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: 1px;
+}
+
+.pub-strip-num {
+	position: absolute;
+	left: 5px;
+	bottom: 5px;
+	min-width: 18px;
+	padding: 0 4px;
+	border-radius: 4px;
+	background: rgba(15, 23, 42, 0.75);
+	color: #fff;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	text-align: center;
+}
+
+.pub-visore {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.pub-big {
+	display: block;
+	max-width: 100%;
+	max-height: 70vh;
+	margin: 0 auto;
+	border-radius: 6px;
+}
+
+.pub-video {
+	width: 100%;
+	background: #000;
+}
+
+p.pub-big {
+	width: 100%;
+	padding: 24px;
+	overflow-wrap: anywhere;
+}
+
+.pub-alt {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.pub-alt-text {
+	margin: 0;
+	color: var(--mut-strong);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.pub-vuota {
+	padding: 12px;
+	border: 1px dashed var(--line-strong);
+	border-radius: 8px;
+	background: repeating-linear-gradient(
+		45deg,
+		var(--surf),
+		var(--surf) 6px,
+		var(--bg) 6px,
+		var(--bg) 12px
+	);
+}
+
+.pub-vuota-title {
+	margin: 0;
+	color: var(--warn);
+	font-weight: 600;
+}
+
+.pub-vuota-text {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.pub-vuota .hint {
+	margin: 0;
+}
+
+.pub-chiedi {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surf);
+}
+
+.pub-chiedi .hint,
+.pub-chiedi .alert,
+.pub-chiesta {
+	margin: 0;
+}
+
+.pub-pending {
+	opacity: 0.75;
+	cursor: progress;
+}
+
+/* «Pubblicato?»: il riquadro azzurro della bozza, nel verde acqua dello stile. */
+.pub-pubbox {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	background: var(--sel);
+}
+
+.pub-pubbox-done {
+	background: var(--okbg);
+}
+
+.pub-pubbox-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	font-weight: 600;
+}
+
+.pub-pubbox-done .pub-pubbox-title {
+	color: var(--ok);
+}
+
+.pub-pubbox-when {
+	margin: 0;
+	color: var(--txt);
+	font-size: 13px;
+}
+
+.pub-pubbox-when::first-letter {
+	text-transform: uppercase;
+}
+
+.pub-pubbox-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.pub-pubbox .alert {
+	margin: 0;
+}
+
+/* --- Il modulo --- */
+
+.pub-form-box {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.pub-form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.pub-form-sec {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	margin: 0;
+	padding: 12px 0 0;
+	border: 0;
+	border-top: 1px solid var(--line);
+}
+
+.pub-form-legend {
+	padding: 0 8px 0 0;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.pub-form-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 10px;
+}
+
+.pub-form-note {
+	margin: 0;
+}
+
+.pub-form .tf-head {
+	justify-content: space-between;
+}
+
+.pub-form textarea.pub-form-text {
+	font-family: inherit;
+	font-size: 13px;
+}
+
+.pub-form-grafiche {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pub-form-grafica {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+}
+
+.pub-form-grafica .field {
+	background: var(--surf);
+}
+
+.pub-form-grafica-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.pub-form-grafica-moves {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.pub-form-grafica-moves .btn {
+	padding: 6px;
+}
+
+.pub-form-doc {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.pub-form-grafica > .pub-form-row:not(.pub-form-row-wide) {
+	grid-template-columns: minmax(0, 200px);
+}
+
+.pub-form-doc-now {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.pub-form-doc .alert,
+.pub-form-alert {
+	margin: 0;
+}
+
+/* La scelta di un documento dell'archivio */
+.pub-picker-search {
+	width: 100%;
+}
+
+.pub-picker-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 50vh;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+
+.pub-picker-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pub-picker-item:hover {
+	background: var(--bg);
+}
+
+.pub-picker-item:focus-visible {
+	outline: 2px solid var(--pri-strong);
+	outline-offset: -2px;
+}
+
+.pub-picker-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.pub-picker-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.pub-picker-text .hint {
+	overflow-wrap: anywhere;
+}
+
+/* «Aspetta te»: le uscite da pubblicare, quelle in ritardo in rosso. */
+.inbox .inbox-late {
+	color: var(--err);
+}
+
+.dash-page > .inbox {
+	margin-bottom: 0;
+}
+
+@media (max-width: 899px) {
+	.pub-cols {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* Sul telefono la riga va a capo: miniatura e stato restano in vista. */
+@media (max-width: 719px) {
+	.pub-row {
+		grid-template-columns: 44px minmax(0, 1fr) auto;
+		grid-template-areas:
+			"thumb main main"
+			"thumb when stato";
+		padding: 8px 12px;
+	}
+
+	.pub-row-text {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+	}
+}
+
+/* Sul telefono: bersagli di 44 px, campi a 16 px (Safari non ingrandisce). */
+@media (max-width: 767px) {
+	.pub-form .tf .field,
+	.pub-picker .search input,
+	.pub-chiedi .tf .field,
+	.pub-pubbox .tf .field,
+	.pub-campagna-form .field {
+		min-height: 44px;
+		font-size: 16px;
+	}
+
+	.pub-campagna-toggle,
+	.pub-campagna-link,
+	.pub-sistemare-item,
+	.pub-picker-item {
+		min-height: 44px;
+	}
+
+	.pub-campagna .ar-menu-btn {
+		width: 44px;
+		height: 44px;
+	}
+
+	.pub-form-grafica-moves .btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.pub-toolbar .tv-switch-btn,
+	.pub-toolbar .tv-month .btn {
+		min-height: 44px;
+	}
+
+	.pub-toolbar .tv-month .btn {
+		min-width: 44px;
+	}
+
+	.pub-strip {
+		grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+	}
+}

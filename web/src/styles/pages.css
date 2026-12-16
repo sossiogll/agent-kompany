@@ -1,0 +1,232 @@
+/*
+ * Stili delle pagine di prima, sui token nuovi: aspetto intermedio, finché
+ * ogni pagina non ha il suo ridisegno.
+ */
+
+.page-head {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.page-title {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+/* Una sezione con più viste (Dipendenti, Impostazioni): il titolo, a destra
+   l'azione, sotto le schede. */
+.page-head.tabs-head {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+}
+
+.tabs-head-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.tabs-head-top .page-title {
+	flex: 1;
+	min-width: 0;
+	font-weight: 700;
+}
+
+.page-tabs {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	border-bottom: 1px solid var(--line);
+}
+
+.page-tab {
+	margin-bottom: -1px;
+	padding: 7px 12px;
+	border-bottom: 2px solid transparent;
+	color: var(--mut-strong);
+	font-weight: 500;
+	text-decoration: none;
+	transition:
+		color var(--t),
+		border-color var(--t);
+}
+
+.page-tab:hover {
+	color: var(--txt);
+}
+
+.page-tab.active {
+	border-bottom-color: var(--pri-strong);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+@media (max-width: 767px) {
+	/* Le schede su una riga sola, che scorre di lato se non ci stanno. */
+	.page-tabs {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		/* La larghezza la dà la pagina, non le schede: altrimenti la allargano. */
+		contain: inline-size;
+	}
+
+	.page-tab {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		min-height: 44px;
+		white-space: nowrap;
+	}
+}
+
+.hint {
+	font-size: 12px;
+	color: var(--mut-strong);
+}
+
+.dialog {
+	width: min(640px, calc(100vw - 32px));
+	max-height: calc(100vh - 32px);
+	padding: 0;
+	border: 0;
+	border-radius: 10px;
+	background: var(--surf);
+	color: var(--txt);
+}
+
+.dialog::backdrop {
+	background: rgba(15, 23, 42, 0.45);
+}
+
+.dialog-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px;
+}
+
+.dialog-title {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.text {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.label {
+	margin: 0 0 4px;
+	font-size: 12px;
+	color: var(--mut-strong);
+}
+
+.field {
+	width: 100%;
+	padding: 8px;
+	border: 1px solid var(--line-strong);
+	border-radius: 6px;
+	color: inherit;
+	font: inherit;
+	resize: vertical;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.alert {
+	margin: 0 0 10px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--errbg);
+	color: var(--err);
+	overflow-wrap: anywhere;
+}
+
+.alert.warn {
+	background: var(--warnbg);
+	color: var(--warn);
+}
+
+.page-alert {
+	margin: 40px auto;
+	max-width: 520px;
+	padding: 0 16px;
+}
+
+/* Moduli: organizzazione e permessi, agenti. */
+.alert.ok {
+	background: var(--okbg);
+	color: var(--ok);
+}
+
+.error-line {
+	margin: 0;
+}
+
+.error-line + .error-line {
+	margin-top: 2px;
+}
+
+.mono {
+	font-family: var(--mono);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
+/* «Cosa cambia»: aggiunti e tolti affiancati, uno sotto l'altro sul telefono. */
+.diff {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.diff-side {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+	min-width: 0;
+}
+
+.diff-title {
+	margin: 0 0 6px;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.diff-group + .diff-group {
+	margin-top: 8px;
+}
+
+.diff-list {
+	margin: 0;
+	padding-left: 18px;
+}
+
+.dialog .dialog-body {
+	max-height: calc(100vh - 32px);
+	overflow: auto;
+}
+
+/* Sotto i 768 px: una colonna. */
+@media (max-width: 767px) {
+	.diff {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

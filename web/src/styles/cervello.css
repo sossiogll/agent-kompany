@@ -1,0 +1,727 @@
+/*
+ * Cervello: gli argomenti a sinistra e le note a destra, la coda da rivedere,
+ * la mappa delle note e la pagina di una nota. Sotto i 720 px gli argomenti
+ * vanno a capo come etichette, la mappa lascia il posto all'elenco e il
+ * confronto di una proposta va in colonna.
+ * Il testo piccolo e grigio è --mut-strong: --mut su --bg non arriva a 4,5.
+ */
+
+/*
+ * I colori degli argomenti: segni (pallini, punti della mappa), mai il testo,
+ * che resta --txt. Ognuno arriva ad almeno 4,5:1 sul bianco e su --bg, così
+ * un pallino si distingue anche vuoto.
+ */
+:root {
+	--cv-0: #0f766e;
+	--cv-1: #1d4ed8;
+	--cv-2: #7e22ce;
+	--cv-3: #be185d;
+	--cv-4: #b45309;
+	--cv-5: #4d7c0f;
+	--cv-6: #b91c1c;
+	--cv-7: #57534e;
+}
+
+.cv-c0 {
+	--cv: var(--cv-0);
+}
+
+.cv-c1 {
+	--cv: var(--cv-1);
+}
+
+.cv-c2 {
+	--cv: var(--cv-2);
+}
+
+.cv-c3 {
+	--cv: var(--cv-3);
+}
+
+.cv-c4 {
+	--cv: var(--cv-4);
+}
+
+.cv-c5 {
+	--cv: var(--cv-5);
+}
+
+.cv-c6 {
+	--cv: var(--cv-6);
+}
+
+.cv-c7 {
+	--cv: var(--cv-7);
+}
+
+.cv-page,
+.cv-nota-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.cv-page .page-head,
+.cv-nota-page .page-head {
+	margin: 0;
+}
+
+/* Un link che sembra un pulsante: senza sottolineatura. */
+.cv-page a.btn,
+.cv-nota-page a.btn {
+	text-decoration: none;
+}
+
+/* Il pallino di una nota o di un argomento: pieno se confermata, vuoto se da rivedere. */
+.cv-dot {
+	display: inline-block;
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border: 2px solid var(--cv, var(--mut-strong));
+	border-radius: 50%;
+	background: var(--cv, var(--mut-strong));
+}
+
+.cv-dot-vuoto {
+	background: var(--surf);
+}
+
+.cv-dot-warn {
+	--cv: var(--warn);
+}
+
+.cv-dot-neutro {
+	--cv: var(--mut-strong);
+}
+
+/* Gli argomenti e le note */
+.cv-layout {
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	align-items: start;
+	gap: 14px;
+}
+
+.cv-topics {
+	padding: 8px;
+}
+
+.cv-topic-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cv-topic {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: transparent;
+	color: var(--txt);
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--t);
+}
+
+.cv-topic:hover {
+	background: var(--bg);
+}
+
+.cv-topic.on {
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+.cv-topic-icon {
+	color: var(--mut-strong);
+}
+
+.cv-topic.on .cv-topic-icon {
+	color: var(--pri-strong);
+}
+
+.cv-topic-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cv-topic-count,
+.cv-topic-review {
+	flex: none;
+	color: var(--mut-strong);
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.cv-topic.on .cv-topic-count {
+	color: var(--pri-strong);
+}
+
+/* Quante note dell'argomento aspettano: arancio, come ciò che aspetta Alessandro. */
+.cv-topic-review {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	color: var(--warn);
+}
+
+.cv-topic-review .cv-dot {
+	width: 8px;
+	height: 8px;
+	border-width: 1.5px;
+}
+
+.cv-main {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.cv-main-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.cv-notes {
+	margin: 0;
+	padding: 4px 0;
+	list-style: none;
+}
+
+.cv-note-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	padding: 9px 16px;
+	border-top: 1px solid var(--line);
+}
+
+.cv-note-row:first-child {
+	border-top: 0;
+}
+
+.cv-note-main {
+	display: flex;
+	flex: 1 1 260px;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 8px;
+	min-width: 0;
+}
+
+.cv-note-title {
+	min-width: 0;
+	color: var(--txt);
+	font-weight: 500;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.cv-note-title:hover {
+	color: var(--pri-strong);
+	text-decoration: underline;
+}
+
+.cv-note-topic,
+.cv-note-type {
+	color: var(--mut-strong);
+	font-size: 12px;
+}
+
+.cv-note-meta {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 10px;
+	color: var(--mut-strong);
+	font-size: 12px;
+}
+
+.cv-note-state {
+	color: var(--warn);
+	font-weight: 500;
+}
+
+.cv-note-date {
+	font-variant-numeric: tabular-nums;
+}
+
+.cv-pinned,
+.cv-chip-pin {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	color: var(--pri-strong);
+	font-weight: 500;
+}
+
+/* «Nel prompt» nella pagina della nota: verde acqua scurito su --sel, 5,3:1. */
+.cv-chip-pin {
+	padding: 2px 8px;
+	border-radius: 99px;
+	background: var(--sel);
+	font-size: 11px;
+	line-height: 1.5;
+}
+
+/* La coda da rivedere */
+.cv-review {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.cv-review-hint {
+	margin: 0;
+}
+
+.cv-queue {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cv-queue-row {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 12px 16px;
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surf);
+	box-shadow: var(--sh);
+}
+
+/* In contrasto con una confermata: in cima, col bordo arancio. */
+.cv-queue-row.cv-contrasto {
+	border-color: var(--warnline);
+	border-left: 4px solid var(--warn);
+}
+
+.cv-queue-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	min-width: 0;
+}
+
+.cv-queue-head .cv-note-title {
+	flex: 1 1 200px;
+}
+
+.cv-queue-tags {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px 10px;
+}
+
+.cv-queue-text {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	color: var(--txt);
+	font-size: 13px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+.cv-queue-source {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.cv-queue-row .state-error {
+	align-items: flex-start;
+	padding: 8px 0 0;
+	text-align: left;
+}
+
+/* Un avviso su una riga: in contrasto, proposta di aggiornamento. */
+.cv-flag {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	color: var(--txt);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
+.cv-flag .lucide {
+	color: var(--mut-strong);
+}
+
+.cv-flag-warn .lucide {
+	color: var(--warn);
+}
+
+.cv-flag-box {
+	padding: 10px 12px;
+	border: 1px solid var(--warnline);
+	border-radius: var(--r);
+	background: var(--warnbg);
+}
+
+/* Il modulo di una nota */
+.cv-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.cv-editor-row {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+	gap: 12px;
+}
+
+.cv-editor-tipo {
+	max-width: 240px;
+}
+
+.cv-editor-note,
+.cv-dialog-hint {
+	margin: 0;
+}
+
+.cv-queue-row .cv-editor {
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+}
+
+.cv-dialog {
+	width: min(720px, calc(100vw - 32px));
+}
+
+/* La mappa */
+.cv-map-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.cv-map-hint {
+	margin: 0;
+}
+
+.cv-map-box {
+	min-width: 0;
+	overflow: hidden;
+}
+
+.cv-map {
+	display: block;
+	border-radius: var(--r-sm);
+	background: var(--bg);
+}
+
+.cv-edge {
+	stroke: var(--mut);
+	stroke-width: 1;
+}
+
+.cv-node {
+	cursor: pointer;
+}
+
+.cv-node circle {
+	fill: var(--cv, var(--mut-strong));
+	stroke: var(--surf);
+	stroke-width: 1.5;
+	transition: opacity var(--t);
+}
+
+/* Da rivedere: il punto vuoto, col bordo del colore dell'argomento. */
+.cv-node-vuoto circle {
+	fill: var(--surf);
+	stroke: var(--cv, var(--mut-strong));
+	stroke-width: 2.5;
+}
+
+/* I titoli: --txt con un alone del fondo, leggibili sopra le linee. */
+.cv-node text {
+	display: none;
+	fill: var(--txt);
+	font-size: 11px;
+	font-weight: 500;
+	paint-order: stroke;
+	stroke: var(--bg);
+	stroke-width: 3px;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+.cv-map-labels .cv-node text,
+.cv-node-trovata text,
+.cv-node:hover text,
+.cv-node:focus-visible text {
+	display: block;
+}
+
+/* Un nodo spento da una ricerca non porta l'etichetta: a 0,25 di opacità non si legge. */
+.cv-node.cv-spento text {
+	display: none;
+}
+
+.cv-node:hover circle,
+.cv-node:focus-visible circle {
+	stroke: var(--txt);
+	stroke-width: 2.5;
+}
+
+.cv-node:focus-visible {
+	outline: none;
+}
+
+.cv-spento {
+	opacity: 0.25;
+}
+
+.cv-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	margin: 0;
+	padding: 0;
+	color: var(--txt);
+	font-size: 12px;
+	list-style: none;
+}
+
+.cv-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.cv-legend-state {
+	color: var(--mut-strong);
+}
+
+/* La pagina di una nota */
+.cv-nota-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.cv-nota-head .page-title {
+	display: flex;
+	flex: 1 1 320px;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	font-weight: 700;
+}
+
+.cv-nota-head .page-title .cv-dot {
+	width: 12px;
+	height: 12px;
+}
+
+.cv-nota-chips {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.cv-nota-chips .chip {
+	font-size: 12px;
+}
+
+.cv-md {
+	overflow-wrap: anywhere;
+}
+
+/* Un [[collegamento]] a una nota: sottolineato, come un link interno. */
+.cv-link {
+	font-weight: 500;
+}
+
+/* Un [[titolo]] che non porta a nessuna nota: testo, sottolineato a tratti. */
+.cv-link-mancante {
+	color: var(--mut-strong);
+	text-decoration: underline dashed;
+	text-decoration-color: var(--mut-strong);
+	text-underline-offset: 3px;
+	cursor: help;
+}
+
+.cv-links {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 14px 24px;
+}
+
+.cv-links > div {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.cv-links .hint {
+	margin: 0;
+}
+
+.cv-link-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+/* Il confronto di una proposta con la nota che vuole cambiare */
+.cv-compare {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+/* Il titolo va a capo (anche il nome lungo della nota): niente scorrimento di lato. */
+.cv-compare .box-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.cv-compare .box-title .lucide {
+	margin-right: 6px;
+	vertical-align: -2px;
+}
+
+.cv-compare-cols {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 14px;
+}
+
+.cv-compare-col {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--bg);
+}
+
+.cv-compare-new {
+	border-color: var(--pri-strong);
+	background: var(--surf);
+}
+
+.cv-compare-title {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.cv-compare-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.cv-compare-foot .hint {
+	flex: 1 1 300px;
+	margin: 0;
+}
+
+@media (max-width: 719px) {
+	.cv-layout,
+	.cv-compare-cols,
+	.cv-editor-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* Gli argomenti vanno a capo come etichette: niente scorrimento di lato. */
+	.cv-topic-list {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.cv-topic {
+		width: auto;
+		max-width: 100%;
+		border: 1px solid var(--line);
+	}
+
+	.cv-topic.on {
+		border-color: var(--pri-strong);
+	}
+
+	.cv-editor-tipo {
+		max-width: none;
+	}
+
+	/* Tipo, stato e data vanno sotto il titolo, allineati a lui. */
+	.cv-note-meta {
+		padding-left: 20px;
+	}
+}
+
+/* Sul telefono: bersagli di 44 px, campi a 16 px (Safari non ingrandisce). */
+@media (max-width: 767px) {
+	.cv-topic {
+		min-height: 44px;
+	}
+
+	.cv-note-title,
+	.cv-queue-source a,
+	.cv-flag a,
+	.cv-link-list a,
+	.cv-meta a,
+	.cv-compare .box-title a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.cv-editor .tf .field {
+		min-height: 44px;
+		font-size: 16px;
+	}
+}

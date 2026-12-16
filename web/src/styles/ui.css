@@ -1,0 +1,332 @@
+/* Componenti di base (src/ui): pulsanti, etichette, pallini, avatar, riquadri, stati. */
+
+/* Pulsanti. Il verde acqua pieno è --pri-strong: con --pri il bianco sopra non arriva a 4,5:1. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 7px 12px;
+	border: 1px solid var(--pri-strong);
+	border-radius: 8px;
+	background: var(--pri-strong);
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.3;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--t),
+		border-color var(--t),
+		color var(--t),
+		box-shadow var(--t);
+}
+
+.btn:hover:not(:disabled) {
+	background: #115e59;
+	border-color: #115e59;
+}
+
+.btn.secondary {
+	background: var(--surf);
+	border-color: var(--line);
+	color: var(--txt);
+	box-shadow: var(--sh);
+}
+
+.btn.secondary:hover:not(:disabled) {
+	background: var(--bg);
+	border-color: var(--line-strong);
+}
+
+.btn.danger {
+	background: var(--err);
+	border-color: var(--err);
+}
+
+.btn.danger:hover:not(:disabled) {
+	background: #991b1b;
+	border-color: #991b1b;
+}
+
+.btn.ghost {
+	background: transparent;
+	border-color: transparent;
+	color: var(--pri-strong);
+}
+
+.btn.ghost:hover:not(:disabled) {
+	background: var(--sel);
+	border-color: transparent;
+}
+
+.btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* Etichette tonde */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 99px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+.chip-neutral {
+	background: var(--soft);
+	color: var(--mut-strong);
+}
+
+.chip-sel {
+	background: var(--sel);
+	color: var(--mut);
+}
+
+.chip-warn {
+	background: var(--warnbg);
+	color: var(--warn);
+}
+
+.chip-ok {
+	background: var(--okbg);
+	color: var(--ok);
+}
+
+.chip-err {
+	background: var(--errbg);
+	color: var(--err);
+}
+
+/* Pallini dello stato degli agenti */
+.status-dot {
+	display: inline-block;
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--dot, var(--state-libero));
+}
+
+.status-dot-al-lavoro {
+	--dot: var(--state-al-lavoro);
+}
+
+.status-dot-in-coda {
+	--dot: var(--state-in-coda);
+}
+
+.status-dot-aspetta-te {
+	--dot: var(--state-aspetta-te);
+}
+
+.status-dot-libero {
+	--dot: var(--state-libero);
+}
+
+/* In pausa: anello arancio vuoto, come «ferma» (il pieno è «aspetta te»). */
+.status-dot-in-pausa {
+	background: var(--surf);
+	box-shadow: inset 0 0 0 2px var(--state-in-pausa);
+}
+
+/* Disattivato: pallino grigio barrato. */
+.status-dot-disattivato {
+	background:
+		linear-gradient(135deg, transparent 40%, var(--mut) 40%, var(--mut) 60%, transparent 60%),
+		var(--surf);
+	box-shadow: inset 0 0 0 1.5px var(--state-disattivato);
+}
+
+/* Lo stato a parole, col pallino davanti («Al lavoro da 12 min»). */
+.status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.status-disattivato {
+	color: var(--mut-strong);
+}
+
+.status-in-pausa {
+	color: var(--warn);
+}
+
+/* Avatar: l'iniziale su un tondo di uno dei sette colori. */
+.avatar {
+	position: relative;
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	color: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	background: var(--avatar);
+	user-select: none;
+}
+
+.avatar-sm {
+	width: 20px;
+	height: 20px;
+	font-size: 10px;
+}
+
+.avatar-lg {
+	width: 34px;
+	height: 34px;
+	font-size: 14px;
+}
+
+.avatar-xl {
+	width: 44px;
+	height: 44px;
+	font-size: 18px;
+}
+
+.avatar-c0 {
+	--avatar: #0369a1;
+}
+
+.avatar-c1 {
+	--avatar: #7c3aed;
+}
+
+.avatar-c2 {
+	--avatar: #4f46e5;
+}
+
+.avatar-c3 {
+	--avatar: #be185d;
+}
+
+.avatar-c4 {
+	--avatar: #475569;
+}
+
+.avatar-c5 {
+	--avatar: #a21caf;
+}
+
+.avatar-c6 {
+	--avatar: var(--pri-strong);
+}
+
+/* Il pallino in basso a destra, con un anello del colore del fondo. */
+.avatar-dot {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	box-sizing: content-box;
+	width: 9px;
+	height: 9px;
+	border: 2px solid var(--ring, var(--surf));
+}
+
+.avatar-lg .avatar-dot,
+.avatar-xl .avatar-dot {
+	right: -1px;
+	bottom: -1px;
+	width: 11px;
+	height: 11px;
+}
+
+/* Riquadri */
+.box {
+	padding: 14px 16px;
+	background: var(--surf);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	box-shadow: var(--sh);
+	min-width: 0;
+}
+
+/* Stati: vuoto, errore, caricamento. */
+.state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 14px;
+	color: var(--mut-strong);
+	font-size: 12px;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.state-empty {
+	border: 1px dashed var(--line-strong);
+	border-radius: var(--r);
+}
+
+.state-title {
+	margin: 0;
+	color: var(--txt);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.state-text p {
+	margin: 0;
+}
+
+.state-action {
+	margin-top: 4px;
+}
+
+.state-error {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	padding: 10px 12px;
+	background: var(--errbg);
+	border: 1px solid #fecaca;
+	border-radius: var(--r);
+	color: var(--err);
+	font-size: 13px;
+	text-align: left;
+}
+
+.state-error .state-text {
+	flex: 1;
+	min-width: 12em;
+}
+
+.state-loading {
+	flex-direction: row;
+	justify-content: center;
+	gap: 8px;
+}
+
+.spin {
+	animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Sul telefono ogni pulsante è alto almeno 44 px. */
+@media (max-width: 767px) {
+	.btn {
+		min-height: 44px;
+		padding: 9px 14px;
+		font-size: 14px;
+	}
+}

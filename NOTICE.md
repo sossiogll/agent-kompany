@@ -1,6 +1,9 @@
 # Kompany: license and additional terms
 
-Copyright (C) 2026 Sossio Giallaurito and the Kompany contributors.
+Copyright (C) 2026 Sossio Giallaurito, Alessandro Magri and the Kompany contributors.
+
+The code imported from ai-company (`app/`, `web/`, `desktop/`) is the work of Alessandro Magri,
+released under this license with his permission.
 
 Kompany is free software: you can redistribute it and/or modify it under the terms of
 the GNU Affero General Public License as published by the Free Software Foundation,

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a1edee-5c22-78c1-99cb-2db07a4a0ac6"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Uso la ricerca web e poi apro l’URL indicato per leggere il titolo della pagina. ORTENSIA-6WH9Y"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Non ho a disposizione uno strumento di ricerca web in questa sessione, quindi non posso aprire la pagina né verificarne il titolo. ORTENSIA-6WH9Y"}}
+{"type":"turn.completed","usage":{"input_tokens":25758,"cached_input_tokens":21376,"cache_write_input_tokens":0,"output_tokens":117,"reasoning_output_tokens":0}}

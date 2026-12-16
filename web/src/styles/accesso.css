@@ -1,0 +1,387 @@
+/*
+ * Accesso, stile A: le pagine senza sessione (Accedi, Crea il proprietario,
+ * l'invito) in un riquadro al centro; in fondo alla sidebar chi sei; Persone
+ * e Account, a sezioni come le Impostazioni.
+ */
+
+/* Pagine senza sessione */
+.auth {
+	display: grid;
+	place-items: start center;
+	min-height: 100vh;
+	padding: 56px 16px 32px;
+	background: var(--bg);
+}
+
+.auth-box {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: min(400px, 100%);
+	padding: 22px 22px 24px;
+}
+
+.auth-brand {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin: 0;
+	color: var(--txt);
+	font-weight: 700;
+}
+
+.auth-brand img {
+	border-radius: 7px;
+}
+
+.auth-title {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.auth-text {
+	margin: 0;
+	color: var(--txt);
+	overflow-wrap: anywhere;
+}
+
+.auth-form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.auth-field {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.auth-label {
+	font-weight: 600;
+}
+
+.auth-hint,
+.auth-note {
+	color: var(--mut-strong);
+	font-size: 12px;
+}
+
+.auth-note {
+	margin: 0;
+}
+
+.auth .field,
+.people-page .field,
+.account-page .field {
+	min-height: 38px;
+	padding: 7px 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: var(--surf);
+	transition: border-color var(--t);
+}
+
+.auth .field:focus-visible,
+.people-page .field:focus-visible,
+.account-page .field:focus-visible {
+	border-color: var(--pri-strong);
+	outline-offset: 0;
+}
+
+.auth-alert {
+	margin: 0;
+}
+
+.auth-submit {
+	align-self: stretch;
+	min-height: 40px;
+	text-decoration: none;
+}
+
+/* In fondo alla sidebar: avatar, nome, ruolo; Account ed Esci. */
+.me-box {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: auto;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+
+.me-who {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 0 9px;
+	min-width: 0;
+}
+
+.me-text {
+	min-width: 0;
+}
+
+.me-name,
+.me-role {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.me-name {
+	font-weight: 600;
+	line-height: 1.25;
+}
+
+.me-role {
+	color: var(--mut-strong);
+	font-size: 11px;
+}
+
+.me-actions {
+	display: flex;
+	gap: 2px;
+}
+
+.me-link {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 9px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: none;
+	color: var(--txt);
+	line-height: 1.25;
+	text-decoration: none;
+	cursor: pointer;
+	transition: background-color var(--t);
+}
+
+.me-link:hover {
+	background: var(--bg);
+}
+
+.me-link.active {
+	background: var(--sel);
+	color: var(--pri-strong);
+	font-weight: 600;
+}
+
+/* Il menu delle organizzazioni di chi ne ha una sola e non la amministra. */
+.org-menu-empty {
+	margin: 0;
+	padding: 7px 9px;
+	color: var(--mut-strong);
+}
+
+/* Persone: una riga per iscritto o invito, con i comandi a destra. */
+.people-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.person {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 10px 0;
+	border-top: 1px solid var(--line);
+}
+
+.person:first-child {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.person-who {
+	display: flex;
+	flex: 1 1 220px;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.person-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.person-name {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.person-email {
+	color: var(--mut-strong);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.person-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.role-select {
+	width: auto;
+	padding-right: 28px;
+}
+
+.person-confirm,
+.person-link,
+.person-error {
+	flex-basis: 100%;
+}
+
+.person-confirm {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.person-link {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.person-link .hint,
+.invite-result .hint {
+	margin: 0;
+}
+
+.invite-form {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.invite-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.invite-fields input {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.invite-result {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--sel);
+}
+
+.invite-result .hint {
+	color: var(--mut-strong);
+}
+
+.copy-link {
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+}
+
+.copy-link-field {
+	flex: 1;
+	min-width: 0;
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+/* Account */
+.account-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.account-field {
+	display: flex;
+	flex-direction: column;
+}
+
+.account-email {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Azienda in sola lettura: titolo, stato e scadenza di un obiettivo. */
+.obj-read-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+
+.obj-read-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.obj-done .hint {
+	color: var(--ok);
+}
+
+/* Un documento proposto, per chi non conferma: senza casella. */
+.doc-row-read:hover {
+	border-color: var(--line);
+}
+
+/* Sul telefono: campi a 16 px (niente zoom su iOS), bersagli di 44 px. */
+@media (max-width: 767px) {
+	.auth {
+		padding-top: 24px;
+	}
+
+	.auth-box {
+		padding: 18px 16px 20px;
+	}
+
+	.auth .field,
+	.people-page .field,
+	.account-page .field {
+		min-height: 44px;
+		font-size: 16px;
+	}
+
+	.auth-submit {
+		min-height: 44px;
+	}
+
+	.me-link {
+		min-height: 44px;
+	}
+
+	.copy-link {
+		flex-direction: column;
+	}
+
+	/* Il link o il comando da copiare: 44 px anche fuori da Persone (AI collegate). */
+	.copy-link-field {
+		min-height: 44px;
+	}
+
+	.invite-fields .btn,
+	.invite-fields select {
+		flex: 1 1 auto;
+	}
+}
