@@ -1,0 +1,21 @@
+name: core
+
+on:
+  pull_request:
+    branches: [dev, master]
+    paths: ["core/**", ".github/workflows/core.yml"]
+  push:
+    branches: [dev]
+    paths: ["core/**", ".github/workflows/core.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose -f core/compose.test.yml run --rm --build tests
+      - if: always()
+        run: docker compose -f core/compose.test.yml down -v

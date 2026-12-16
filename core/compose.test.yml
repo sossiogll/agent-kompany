@@ -1,0 +1,24 @@
+# The database is disposable, so its password is written here on purpose.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kompany
+      POSTGRES_PASSWORD: test-only
+      POSTGRES_DB: kompany_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kompany -d kompany_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KOMPANY_TEST_DATABASE_URL: postgresql+psycopg://kompany:test-only@postgres:5432/kompany_test
+    command: ["pytest"]
