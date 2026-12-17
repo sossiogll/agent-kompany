@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kompany"
+version = "0.1.0"
+description = "The Kompany core: ledger, storage and configuration."
+requires-python = ">=3.14"
+license = "AGPL-3.0-or-later"
+dependencies = [
+    "sqlalchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+    "alembic==1.20.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0"]
+
+[project.scripts]
+kompany = "kompany.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"kompany.storage" = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "db: needs the Postgres named by KOMPANY_TEST_DATABASE_URL",
+]
