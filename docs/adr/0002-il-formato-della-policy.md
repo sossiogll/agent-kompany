@@ -1,6 +1,6 @@
 # ADR 0002 — Il formato della policy
 
-- **Stato:** proposto il 2026-12-17
+- **Stato:** accettato il 2026-12-17 (proposto lo stesso giorno)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -259,7 +259,9 @@ versione; uno schema sconosciuto è un errore.
 
 ## Decisione
 
-In attesa di decisione.
+Accettato da Sossio il 2026-12-17, dopo l'unione della PR della proposta: «Accettato e le mr sono state unite». La
+decisione copre il formato descritto in «Raccomandazione» e il piano 2.3a–2.3d; l'installazione delle estensioni, la
+credenziale per l'esportazione su GitHub e i messaggi fra capi reparto restano fuori, ognuno con la sua decisione.
 
 ## Conseguenze
 

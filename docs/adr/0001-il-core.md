@@ -225,7 +225,8 @@ Ogni passo è una PR su `dev`, con le sue prove. I passi 2.3 e 2.4 aspettano le 
 ## Domande aperte
 
 1. **Il formato della policy:** un documento strutturato con schema (classi delle azioni, tetti, budget) e una parte di
-   testo libero. Si decide al passo 2.3, partendo dallo statuto e dai permessi di ai-company.
+   testo libero. Si decide al passo 2.3, partendo dallo statuto e dai permessi di ai-company. Risolta dall'ADR 0002
+   (vedi «Modifiche», 2026-12-17).
 2. **La credenziale per l'esportazione su GitHub:** quale (un'app GitHub o un token a grana fine sul solo repository
    della policy) e dove la tiene il core. Si decide al passo 2.4.
 
@@ -240,3 +241,25 @@ l'inglese: `config`, `storage` (archivio), `ledger` (registro), `org`, `access` 
 
 Sossio ha anche fissato l'ordine: dopo 2.1 e 2.2 si decide il formato della policy (2.3); i passi 2.5, 2.6 e 2.7, che
 hanno bisogno di sapere quali strumenti ha un agente in una fase, vengono dopo.
+
+### 2026-12-17: il formato della policy (ADR 0002)
+
+L'ADR 0002, accettato da Sossio il 2026-12-17, risolve la domanda aperta 1 e precisa la sezione «La policy»:
+
+- lo statuto in vigore vive in tabelle relazionali con vincoli nel database; la tabella delle versioni resta, e il
+  contenuto di una versione è un documento JSON immutabile: la proposta, e la fotografia ricavata dalle tabelle quando
+  la versione è approvata;
+- il «salva» del proprietario o di un amministratore è anche l'approvazione; quello di chiunque altro è una proposta;
+- lo statuto punta a un catalogo minimo degli strumenti (estensioni con la versione fissata, strumenti, parametri),
+  che viene prima.
+
+Il passo 2.3 si divide così:
+
+| Passo | Contenuto |
+|---|---|
+| 2.3a | Catalogo minimo: estensioni, strumenti, parametri, strumenti del core |
+| 2.3b | Tabelle dello statuto con i loro vincoli, organigramma compreso |
+| 2.3c | Documento JSON, schema 1, trasformazione in righe e ritorno; proposte e validazione in savepoint |
+| 2.3d | Approvazione transazionale, fotografia, registro, «cosa cambia»; API per il front end |
+
+Il passo 2.4 aspetta ancora la decisione sulla sua credenziale (domanda aperta 2).
