@@ -1,6 +1,6 @@
 # ADR 0003 — Lo statuto su kagent
 
-- **Stato:** proposto il 2026-12-17, con le decisioni di Sossio dello stesso giorno (vedi «Decisione»)
+- **Stato:** accettato il 2026-12-17 (proposto lo stesso giorno)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -137,7 +137,8 @@ Decisioni di Sossio del 2026-12-17, in risposta al progetto del passo 2.5:
   2.6, verificando sui fornitori di modelli caratteri ammessi e lunghezze.
 - **L'harness `claude`:** «Appena avremo finito gli sviluppi proveremo l'harness di claude».
 
-L'ADR diventa accettato quando Sossio conferma la valutazione sul namespace.
+Accettato da Sossio il 2026-12-17, dopo l'unione della PR della proposta: «Accetto ed ho unito le pr». Con
+l'accettazione conferma la valutazione sul namespace: un namespace solo per ora.
 
 ## Conseguenze
 
