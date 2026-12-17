@@ -453,6 +453,7 @@ policy_deployment = Table(
     Column("attempts", Integer, nullable=False, server_default=text("0")),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("in_force_at", DateTime(timezone=True)),
+    Column("next_attempt_at", DateTime(timezone=True)),
     PrimaryKeyConstraint("organization_id", "version"),
     ForeignKeyConstraint(
         ["organization_id", "version"],

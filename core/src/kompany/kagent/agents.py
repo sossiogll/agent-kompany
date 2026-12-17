@@ -35,6 +35,14 @@ class AgentState:
     warnings: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Listing:
+    """The Agents kagent holds for a selector, and the version of the list: a watch started from it misses nothing."""
+
+    states: tuple[AgentState, ...]
+    resource_version: str
+
+
 def agent_name(*parts: str) -> str:
     """A name that fits Kubernetes' 63 characters for any ids: the same parts always give the same name."""
     return NAME_PREFIX + hashlib.sha256("/".join(parts).encode()).hexdigest()[:NAME_DIGEST_LENGTH]

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import text
 
 from kompany.ledger.chain import canonical_json
+from kompany.org import approve, propose
 
 NOW = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
 
@@ -18,6 +19,18 @@ def rows(engine, sql: str) -> list:
 
 def events(engine) -> list[tuple[str, dict]]:
     return [(kind, json.loads(data)) for kind, data in rows(engine, "SELECT kind, data FROM kompany.event ORDER BY seq")]
+
+
+def policy_kinds(engine) -> list[str]:
+    """The ledger entries that follow a version on its way to being in force."""
+    return [kind for kind, _ in events(engine) if kind in ("org.policy_approved", "org.policy_in_force", "org.policy_rejected")]
+
+
+def approve_next(engine, org, owner, document=None, now=NOW) -> int:
+    """Propose `document` (a minimal one by default) and approve it; the version it becomes."""
+    with engine.begin() as connection:
+        proposal = propose(connection, org, document or minimal_with(), owner, "r", now)
+        return approve(connection, org, proposal.number, owner, now).version
 
 
 def document_hash(document: dict) -> str:

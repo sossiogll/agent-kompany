@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from kompany.kagent import AgentSpec, HttpKagent, KagentError, KagentErrorCode, render
+from kompany.kagent.client import WATCH_TIMEOUT_MARGIN
 
 TOKEN = "s3cret-token-value"
 BASE = "/apis/api.kagent.dev/v1alpha3/namespaces/agents/agents"
@@ -66,7 +67,7 @@ def agent() -> dict:
 
 
 def test_apply_patches_with_server_side_apply(token_file, tmp_path):
-    kagent, server = client(token_file, tmp_path, httpx.Response(200, json={}))
+    kagent, server = client(token_file, tmp_path, httpx.Response(200, json={"metadata": {"name": "ka-a"}}))
     obj = agent()
     kagent.apply(obj)
     (request,) = server.requests
@@ -85,9 +86,25 @@ def test_delete_removes_by_name_and_accepts_an_absent_object(token_file, tmp_pat
     assert [(r.method, r.url.path) for r in server.requests] == [("DELETE", f"{BASE}/ka-a")] * 2
 
 
-def test_list_selects_by_label(token_file, tmp_path):
-    kagent, server = client(token_file, tmp_path, httpx.Response(200, json={"items": []}))
-    assert kagent.agents({"app.kubernetes.io/managed-by": "kompany", "kompany/organization": "o"}) == []
+def listing(*items, version="7"):
+    return httpx.Response(200, json={"metadata": {"resourceVersion": version}, "items": list(items)})
+
+
+def test_apply_returns_the_state_the_server_holds(token_file, tmp_path):
+    served = {
+        "metadata": {"name": "ka-a", "generation": 4},
+        "status": {"observedGeneration": 3, "conditions": [{"type": "Ready", "status": "False"}]},
+    }
+    kagent, _ = client(token_file, tmp_path, httpx.Response(200, json=served))
+    state = kagent.apply(agent())
+    assert (state.name, state.generation, state.observed_generation) == ("ka-a", 4, 3)
+    assert state.conditions == (("Ready", "False", None, None),)
+
+
+def test_list_selects_by_label_and_says_which_version_of_the_list_it_is(token_file, tmp_path):
+    kagent, server = client(token_file, tmp_path, listing(version="42"))
+    found = kagent.agents({"app.kubernetes.io/managed-by": "kompany", "kompany/organization": "o"})
+    assert (found.states, found.resource_version) == ((), "42")
     (request,) = server.requests
     assert (request.method, request.url.path) == ("GET", BASE)
     assert request.url.params["labelSelector"] == "app.kubernetes.io/managed-by=kompany,kompany/organization=o"
@@ -111,8 +128,8 @@ def test_list_parses_the_state_and_an_object_with_no_status_yet(token_file, tmp_
         {"metadata": {"name": "ka-b", "generation": 1}},
         {"metadata": {"name": "ka-c", "generation": 1}, "status": {}},
     ]
-    kagent, _ = client(token_file, tmp_path, httpx.Response(200, json={"items": items}))
-    ready, bare, empty = kagent.agents({})
+    kagent, _ = client(token_file, tmp_path, listing(*items))
+    ready, bare, empty = kagent.agents({}).states
     assert (ready.name, ready.generation, ready.observed_generation) == ("ka-a", 3, 3)
     assert (ready.desired_revision, ready.latest_successful_revision) == ("r2", "r1")
     assert ready.conditions == (("Ready", "False", "Progressing", "wait"), ("Accepted", "True", None, None))
@@ -123,7 +140,7 @@ def test_list_parses_the_state_and_an_object_with_no_status_yet(token_file, tmp_
 
 
 def test_the_token_is_read_again_at_every_request(token_file, tmp_path):
-    kagent, server = client(token_file, tmp_path, httpx.Response(200, json={"items": []}), httpx.Response(200, json={"items": []}))
+    kagent, server = client(token_file, tmp_path, listing(), listing())
     kagent.agents({})
     token_file.write_text("rotated-token\n")
     kagent.agents({})
@@ -191,3 +208,133 @@ def test_the_timeout_and_the_certificate_are_explicit(token_file, tmp_path, cafi
     assert cafiles == ["/ca/ca.crt"]
     assert kagent._client.timeout == httpx.Timeout(5)
     assert str(kagent._client.base_url) == "https://k8s.example:6443"
+
+
+class Stream(httpx.SyncByteStream):
+    """A response body that arrives line by line, and says whether it was closed."""
+
+    def __init__(self, *events, failure=None):
+        self.lines = [event if isinstance(event, str) else json.dumps(event) for event in events]
+        self.failure = failure
+        self.sent = 0
+        self.closed = False
+
+    def __iter__(self):
+        for line in self.lines:
+            self.sent += 1
+            yield (line + "\n").encode()
+        if self.failure:
+            raise self.failure
+
+    def close(self):
+        self.closed = True
+
+
+def event(kind, name="ka-a", generation=1):
+    return {"type": kind, "object": {"metadata": {"name": name, "generation": generation}}}
+
+
+def error_event(code, reason="Expired", message="too old"):
+    return {"type": "ERROR", "object": {"kind": "Status", "code": code, "reason": reason, "message": message}}
+
+
+def watching(token_file, tmp_path, *events, failure=None):
+    stream = Stream(*events, failure=failure)
+    kagent, server = client(token_file, tmp_path, httpx.Response(200, stream=stream))
+    return kagent, server, stream
+
+
+def test_watch_asks_for_the_changes_after_a_version(token_file, tmp_path):
+    kagent, server, _ = watching(token_file, tmp_path)
+    assert list(kagent.watch({"kompany/organization": "o"}, "42", 30)) == []
+    (request,) = server.requests
+    assert (request.method, request.url.path) == ("GET", BASE)
+    assert dict(request.url.params) == {
+        "watch": "true",
+        "labelSelector": "kompany/organization=o",
+        "resourceVersion": "42",
+        "timeoutSeconds": "30",
+        "allowWatchBookmarks": "false",
+    }
+    assert request.headers["authorization"] == f"Bearer {TOKEN}"
+    assert request.extensions["timeout"]["read"] == 30 + WATCH_TIMEOUT_MARGIN
+    assert request.extensions["timeout"]["connect"] == 5
+
+
+def test_watch_yields_what_was_added_or_modified_and_ignores_the_rest(token_file, tmp_path):
+    kagent, _, stream = watching(
+        token_file,
+        tmp_path,
+        event("ADDED", "ka-a"),
+        "",
+        event("DELETED", "ka-b"),
+        event("MODIFIED", "ka-c", 2),
+        event("BOOKMARK", "ka-d"),
+    )
+    assert [(state.name, state.generation) for state in kagent.watch({}, "1", 5)] == [("ka-a", 1), ("ka-c", 2)]
+    assert stream.closed
+
+
+def test_a_watch_that_reaches_its_timeout_just_ends(token_file, tmp_path):
+    kagent, _, stream = watching(token_file, tmp_path, event("ADDED"))
+    events = kagent.watch({}, "1", 1)
+    assert next(events).name == "ka-a"
+    assert list(events) == []
+    assert stream.closed
+
+
+def test_a_version_kagent_forgot_expires_the_watch(token_file, tmp_path):
+    kagent, _, stream = watching(token_file, tmp_path, event("ADDED"), error_event(410))
+    events = kagent.watch({}, "1", 1)
+    assert next(events).name == "ka-a"
+    with pytest.raises(KagentError) as error:
+        next(events)
+    assert (error.value.code, error.value.status) == (KagentErrorCode.EXPIRED, 410)
+    assert stream.closed
+
+
+def test_an_answer_of_410_expires_the_watch_too(token_file, tmp_path):
+    kagent, _ = client(token_file, tmp_path, status(410, "Expired", "too old"))
+    with pytest.raises(KagentError) as error:
+        list(kagent.watch({}, "1", 1))
+    assert error.value.code == KagentErrorCode.EXPIRED
+
+
+def test_any_other_error_event_is_a_refusal(token_file, tmp_path):
+    kagent, _, stream = watching(token_file, tmp_path, error_event(403, "Forbidden", "no watch for you"), event("ADDED"))
+    with pytest.raises(KagentError) as error:
+        list(kagent.watch({}, "1", 1))
+    assert error.value.code == KagentErrorCode.REFUSED
+    assert "403" in str(error.value) and "Forbidden" in str(error.value) and "no watch for you" in str(error.value)
+    assert stream.closed and stream.sent == 1
+
+
+def test_the_stream_is_closed_when_the_consumer_stops_early(token_file, tmp_path):
+    kagent, _, stream = watching(token_file, tmp_path, event("ADDED", "ka-a"), event("ADDED", "ka-b"))
+    events = kagent.watch({}, "1", 1)
+    next(events)
+    assert not stream.closed
+    events.close()
+    assert stream.closed
+
+
+def test_a_watch_that_cannot_start_or_breaks_off_is_reported_like_any_other_call(token_file, tmp_path):
+    kagent, _, stream = watching(token_file, tmp_path, event("ADDED"), failure=httpx.ReadError(f"broken by {TOKEN}"))
+    events = kagent.watch({}, "1", 1)
+    next(events)
+    with pytest.raises(KagentError) as broken:
+        next(events)
+    kagent, _ = client(token_file, tmp_path, status(503, "ServiceUnavailable"))
+    with pytest.raises(KagentError) as refused:
+        list(kagent.watch({}, "1", 1))
+    assert (broken.value.code, refused.value.code) == (KagentErrorCode.UNREACHABLE, KagentErrorCode.UNREACHABLE)
+    assert TOKEN not in str(broken.value) and broken.value.__cause__ is None
+    assert stream.closed
+
+
+def test_an_event_that_cannot_be_read_is_unreachable(token_file, tmp_path):
+    kagent, _, stream = watching(token_file, tmp_path, "not json", event("ADDED"))
+    with pytest.raises(KagentError) as error:
+        list(kagent.watch({}, "1", 1))
+    assert error.value.code == KagentErrorCode.UNREACHABLE
+    assert stream.closed
