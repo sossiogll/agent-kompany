@@ -1,10 +1,22 @@
+import threading
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
 from support import NOW, approve_next, events, minimal_with, policy_kinds, rich, rows
 
-from kompany.org import approve, create_organization, deployment, deployments, propose
+from kompany.org import (
+    ErrorCode,
+    StatuteError,
+    approve,
+    create_organization,
+    deployment,
+    deployment_overview,
+    deployments,
+    propose,
+    recorded_revisions,
+)
 
 pytestmark = pytest.mark.db
 
@@ -301,3 +313,198 @@ def test_an_approval_that_fails_wakes_nobody(engine, org, owner):
     finally:
         ear.invalidate()
         ear.close()
+
+
+def rejected(engine, org, owner, document=None, now=NOW) -> int:
+    version = applying(engine, org, owner, document, now)
+    assert move(engine, deployments.reject, org, version, "kagent_refused", "Accepted is False", now)
+    return version
+
+
+def overview(engine, org):
+    with engine.connect() as connection:
+        return deployment_overview(connection, org)
+
+
+def retry(engine, org, version, owner, now=LATER):
+    with engine.begin() as connection:
+        return deployments.retry(connection, org, version, owner, now)
+
+
+def test_an_organization_with_no_statute_has_no_deployment(engine, org):
+    assert overview(engine, org) == deployments.Overview(None, None)
+
+
+def test_the_overview_of_an_unknown_organization_is_an_error(engine, org):
+    with pytest.raises(StatuteError) as error:
+        overview(engine, uuid4())
+    assert error.value.code == ErrorCode.UNKNOWN_ORGANIZATION
+
+
+def test_a_pending_version_is_the_latest_and_nothing_is_in_force(engine, org, owner):
+    version = approve_next(engine, org, owner)
+    found = overview(engine, org)
+    assert (found.latest.version, found.latest.state, found.in_force) == (version, "pending", None)
+
+
+def test_a_version_in_force_is_both_the_latest_and_the_one_in_force(engine, org, owner):
+    in_force(engine, org, owner)
+    found = overview(engine, org)
+    assert found.latest is found.in_force
+    assert found.latest.state == "in_force"
+
+
+def test_a_newer_pending_version_leaves_the_one_in_force_as_it_was(engine, org, owner):
+    first = in_force(engine, org, owner)
+    second = approve_next(engine, org, owner, rich(), LATER)
+    found = overview(engine, org)
+    assert [(found.latest.version, found.latest.state), (found.in_force.version, found.in_force.state)] == [
+        (second, "pending"),
+        (first, "in_force"),
+    ]
+
+
+def test_a_rejected_latest_leaves_the_older_one_in_force(engine, org, owner):
+    first = in_force(engine, org, owner)
+    second = rejected(engine, org, owner, rich(), LATER)
+    found = overview(engine, org)
+    assert [(found.latest.version, found.latest.state), (found.in_force.version, found.in_force.state)] == [
+        (second, "rejected"),
+        (first, "in_force"),
+    ]
+    assert found.latest.error_code == "kagent_refused"
+
+
+def test_the_overview_carries_the_time_of_the_next_attempt(engine, org, owner):
+    version = applying(engine, org, owner)
+    assert move(engine, deployments.postpone, org, version, NOW, LATER)
+    assert overview(engine, org).latest.next_attempt_at == LATER
+
+
+def test_the_recorded_revisions_come_sorted_by_agent_and_phase(engine, org, owner):
+    version = applying(engine, org, owner)
+    recorded = [
+        revision("dev", "plan"),
+        revision("boss", "plan", name="ka-fffffffffffffffffff0"),
+        revision("dev", "build", name="ka-eeeeeeeeeeeeeeeeeee0"),
+    ]
+    assert move(engine, deployments.put_in_force, org, version, recorded, NOW)
+    with engine.connect() as connection:
+        found = recorded_revisions(connection, org, version)
+    assert [(each.agent_id, each.phase_id) for each in found] == [("boss", "plan"), ("dev", "build"), ("dev", "plan")]
+    assert found[0] == recorded[1]
+    with engine.connect() as connection:
+        assert recorded_revisions(connection, org, version + 1) == []
+
+
+def test_retrying_a_rejected_version_starts_it_over(engine, org, owner):
+    version = rejected(engine, org, owner)
+    set_state(engine, org, version, "rejected", error_code="kagent_refused", next_attempt_at=LATER)
+    found = retry(engine, org, version, owner)
+    assert (found.state, found.attempts, found.error_code, found.error_message, found.next_attempt_at) == (
+        "pending",
+        0,
+        None,
+        None,
+        None,
+    )
+    assert found.updated_at == LATER
+    assert read(engine, org, version) == found
+    with engine.connect() as connection:
+        assert deployments.claimable(connection, LATER, 10) == [(org, version)]
+
+
+def test_a_retry_says_so_in_the_ledger(engine, org, owner):
+    version = rejected(engine, org, owner)
+    retry(engine, org, version, owner)
+    assert events(engine)[-1] == (
+        "org.policy_retry_requested",
+        {"organization_id": str(org), "requested_by": str(owner), "version": version},
+    )
+
+
+def test_a_retry_wakes_whoever_listens_once_it_is_committed(engine, org, owner):
+    version = rejected(engine, org, owner)
+    ear = listening(engine)
+    try:
+        with engine.begin() as connection:
+            deployments.retry(connection, org, version, owner, LATER)
+            assert heard(ear, 0.05) == []
+        assert heard(ear, 2) == [deployments.NOTIFY_CHANNEL]
+    finally:
+        ear.invalidate()
+        ear.close()
+
+
+def retry_error(engine, org, version, owner) -> StatuteError:
+    before = events(engine)
+    with pytest.raises(StatuteError) as error:
+        retry(engine, org, version, owner)
+    assert events(engine) == before
+    return error.value
+
+
+def test_a_pending_version_is_not_retried(engine, org, owner):
+    version = approve_next(engine, org, owner)
+    assert retry_error(engine, org, version, owner).code == ErrorCode.NOT_REJECTED
+    assert state_of(engine, org, version) == "pending"
+
+
+def test_a_version_in_force_or_being_applied_is_not_retried(engine, org, owner):
+    first = in_force(engine, org, owner)
+    second = applying(engine, org, owner, rich(), LATER)
+    for version in (first, second):
+        assert retry_error(engine, org, version, owner).code == ErrorCode.NOT_REJECTED
+    assert (state_of(engine, org, first), state_of(engine, org, second)) == ("in_force", "applying")
+
+
+def test_a_rejection_that_a_newer_approval_superseded_is_not_retried(engine, org, owner):
+    old = rejected(engine, org, owner)
+    new = approve_next(engine, org, owner, rich(), LATER)
+    assert state_of(engine, org, old) == "superseded"
+    assert retry_error(engine, org, old, owner).code == ErrorCode.NOT_REJECTED
+    assert (read(engine, org, old).error_code, state_of(engine, org, new)) == ("kagent_refused", "pending")
+
+
+def test_an_unknown_version_is_not_retried(engine, org, owner):
+    version = approve_next(engine, org, owner)
+    assert retry_error(engine, org, version + 1, owner).code == ErrorCode.UNKNOWN_VERSION
+
+
+def blocked_on_a_lock(engine) -> bool:
+    return bool(rows(engine, "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'"))
+
+
+def test_two_retries_at_once_let_exactly_one_through(engine, org, owner):
+    version = rejected(engine, org, owner)
+    outcomes: list = []
+
+    def second_retry():
+        try:
+            with engine.begin() as connection:
+                connection.execute(text("SET LOCAL lock_timeout = '10s'"))
+                outcomes.append(deployments.retry(connection, org, version, owner, LATER))
+        except StatuteError as error:
+            outcomes.append(error.code)
+
+    with engine.connect() as first:
+        with first.begin():
+            outcomes.append(deployments.retry(first, org, version, owner, LATER))
+            thread = threading.Thread(target=second_retry)
+            thread.start()
+            # The second retry reaches the row the first holds and waits for it; the bound ends the wait if it never does.
+            for _ in range(200):
+                if blocked_on_a_lock(engine):
+                    break
+                thread.join(0.05)
+    thread.join(15)
+    assert not thread.is_alive()
+    assert [type(outcome).__name__ if not isinstance(outcome, ErrorCode) else outcome for outcome in outcomes] == [
+        "Deployment",
+        ErrorCode.NOT_REJECTED,
+    ]
+    assert policy_kinds_of_retries(engine) == 1
+
+
+def policy_kinds_of_retries(engine) -> int:
+    return len([kind for kind, _ in events(engine) if kind == "org.policy_retry_requested"])

@@ -304,6 +304,190 @@
         "title": "CreateOrganizationRequest",
         "type": "object"
       },
+      "Deployment": {
+        "description": "How far an approved version is on its way to being what the agents run.\n\n`pending` waits for the runs process, which takes it when its time has come (`next_attempt_at` is set after an\nattempt that failed and will be made again). `applying` is being written to kagent and awaited. `in_force` is what\nthe agents run, and `agents` lists what kagent prepared for each of them. `rejected` says why in `error_code` and\n`error_message`: kagent refused it, and it stays so until the owner asks to retry. `superseded` was replaced by a\nnewer approval; a rejection keeps its reason. `attempts` counts the attempts made since the last retry.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentAgent"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "in_force_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Force At"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "applying",
+              "in_force",
+              "rejected",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "state",
+          "error_code",
+          "error_message",
+          "attempts",
+          "updated_at",
+          "in_force_at",
+          "next_attempt_at",
+          "agents"
+        ],
+        "title": "Deployment",
+        "type": "object"
+      },
+      "DeploymentAgent": {
+        "description": "What kagent prepared for an agent in a phase: its `kagent_name`, the `revision` that runs, and its tools.",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "kagent_name": {
+            "title": "Kagent Name",
+            "type": "string"
+          },
+          "phase_id": {
+            "title": "Phase Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/DeploymentTools"
+          }
+        },
+        "required": [
+          "agent_id",
+          "phase_id",
+          "kagent_name",
+          "revision",
+          "tools"
+        ],
+        "title": "DeploymentAgent",
+        "type": "object"
+      },
+      "DeploymentOverview": {
+        "description": "`latest` is the deployment of the highest approved version and `in_force` the one the agents run: the same when\nthe latest is in force, and null while there is none (no statute, or none in force yet).",
+        "properties": {
+          "in_force": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Deployment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Deployment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "latest",
+          "in_force"
+        ],
+        "title": "DeploymentOverview",
+        "type": "object"
+      },
+      "DeploymentTools": {
+        "description": "The tools an agent has in a phase: `free` ones run at once, `approval` ones wait for the owner's yes.",
+        "properties": {
+          "approval": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Approval",
+            "type": "array"
+          },
+          "free": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Free",
+            "type": "array"
+          }
+        },
+        "required": [
+          "free",
+          "approval"
+        ],
+        "title": "DeploymentTools",
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "`path` locates a refusal in a statute document and `constraint` is the database's name for what it refused.",
         "properties": {
@@ -1521,6 +1705,76 @@
         "summary": "Get Statute Changes"
       }
     },
+    "/api/v1/organizations/{organization_id}/statute/deployment": {
+      "get": {
+        "operationId": "get_statute_deployment_api_v1_organizations__organization_id__statute_deployment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get Statute Deployment"
+      }
+    },
     "/api/v1/organizations/{organization_id}/statute/versions": {
       "get": {
         "operationId": "list_statute_versions_api_v1_organizations__organization_id__statute_versions_get",
@@ -1697,6 +1951,174 @@
           }
         },
         "summary": "Get Statute Version"
+      }
+    },
+    "/api/v1/organizations/{organization_id}/statute/versions/{version}/deployment": {
+      "get": {
+        "operationId": "get_version_deployment_api_v1_organizations__organization_id__statute_versions__version__deployment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get Version Deployment"
+      }
+    },
+    "/api/v1/organizations/{organization_id}/statute/versions/{version}/deployment/retry": {
+      "post": {
+        "operationId": "retry_version_deployment_api_v1_organizations__organization_id__statute_versions__version__deployment_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Retry Version Deployment"
       }
     },
     "/api/v1/sessions": {

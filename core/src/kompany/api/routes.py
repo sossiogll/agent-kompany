@@ -10,6 +10,7 @@ from kompany.access import SESSION_LIFETIME
 from kompany.api import models
 from kompany.api.deps import COOKIE_PATH, SESSION_COOKIE, Authenticated, authenticated, current_time, owner, transaction
 from kompany.api.models import AccountOut, ErrorResponse, LoginRequest, SessionOut, SetupRequest, SetupState
+from kompany.org import deployments
 
 router = APIRouter(prefix="/api/v1")
 
@@ -230,3 +231,57 @@ def get_statute_version(
     organization_id: UUID, version: int, connection: Connection = Depends(transaction)
 ) -> dict[str, Any]:
     return _statute_version(org.approved_version(connection, organization_id, version))
+
+
+def _deployment(connection: Connection, found: org.Deployment) -> models.Deployment:
+    revisions = org.recorded_revisions(connection, found.organization_id, found.version)
+    return models.Deployment(
+        **{name: getattr(found, name) for name in org.Deployment.__dataclass_fields__ if name != "organization_id"},
+        agents=[models.DeploymentAgent(**vars(revision)) for revision in revisions],
+    )
+
+
+@router.get(
+    "/organizations/{organization_id}/statute/deployment",
+    response_model=models.DeploymentOverview,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_statute_deployment(
+    organization_id: UUID, connection: Connection = Depends(transaction)
+) -> models.DeploymentOverview:
+    overview = org.deployment_overview(connection, organization_id)
+    shown = {
+        found.version: _deployment(connection, found) for found in (overview.latest, overview.in_force) if found
+    }
+    return models.DeploymentOverview(
+        latest=overview.latest and shown[overview.latest.version],
+        in_force=overview.in_force and shown[overview.in_force.version],
+    )
+
+
+@router.get(
+    "/organizations/{organization_id}/statute/versions/{version}/deployment",
+    response_model=models.Deployment,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_version_deployment(
+    organization_id: UUID, version: int, connection: Connection = Depends(transaction)
+) -> models.Deployment:
+    return _deployment(connection, org.deployment(connection, organization_id, version))
+
+
+@router.post(
+    "/organizations/{organization_id}/statute/versions/{version}/deployment/retry",
+    response_model=models.Deployment,
+    responses={**OWNER_ERRORS, 404: ERRORS, 409: ERRORS, 422: ERRORS},
+)
+def retry_version_deployment(
+    organization_id: UUID,
+    version: int,
+    account: access.Account = Depends(owner),
+    connection: Connection = Depends(transaction),
+    now: datetime = Depends(current_time),
+) -> models.Deployment:
+    return _deployment(connection, deployments.retry(connection, organization_id, version, account.id, now))
