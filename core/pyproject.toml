@@ -16,10 +16,11 @@ dependencies = [
     "pydantic==2.14.4",
     "uvicorn==0.58.0",
     "argon2-cffi==25.1.0",
+    "httpx==0.29.0",
 ]
 
 [project.optional-dependencies]
-test = ["pytest==9.2.0", "httpx==0.29.0"]
+test = ["pytest==9.2.0"]
 
 [project.scripts]
 kompany = "kompany.cli:main"
