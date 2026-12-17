@@ -7,6 +7,9 @@ does, this is the place to turn the replacement into a difference.
 The snapshot of an approved version is the stored document of its proposal; the approval only says who approved it,
 when, and as which version. Before it is recorded, the statute is read back from the tables and its hash must be the
 proposal's: what is in force is exactly what was proposed.
+
+Approving also opens the deployment of the version, in the same transaction: an approved version without one cannot
+be told from one that nobody is applying.
 """
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,6 +19,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Select, and_, insert, select, text
 
 from kompany import ledger
+from kompany.org.deployments import open_deployment
 from kompany.org.document import parse_document
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
 from kompany.org.organization import lock_organization, require_aware, require_organization
@@ -101,6 +105,7 @@ def approve(connection: Connection, organization_id: UUID, number: int, approved
             "document_hash": proposal["document_hash"],
         },
     )
+    open_deployment(connection, organization_id, version, now)
     return Approval(
         version, number, proposal["document_hash"], document, proposal["reason"], approved_by, now
     )

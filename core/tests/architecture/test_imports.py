@@ -6,7 +6,7 @@ PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "storage", "ledger", "catalog", "access", "org", "api", "cli")
+LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "runs", "api", "cli")
 
 # Only psycopg is allowed: tests must hit the same engine as production.
 FORBIDDEN_DRIVERS = {
@@ -71,7 +71,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -122,3 +122,17 @@ def test_checker_keeps_the_org_layer_between_access_and_the_api():
     assert violations({"org/proposals.py": "from kompany.api import create_app"})
     assert violations({"org/proposals.py": "from kompany import ledger\nfrom kompany.catalog import get_version"}) == []
     assert violations({"api/routes.py": "from kompany.org import propose"}) == []
+
+
+def test_checker_keeps_kagent_apart_from_the_statute_and_the_database():
+    assert violations({"kagent/client.py": "from kompany.org import approve"})
+    assert violations({"kagent/client.py": "from kompany.storage.tables import event"})
+    assert violations({"config.py": "from kompany.kagent import render"})
+    assert violations({"kagent/client.py": "from kompany.config import KagentSettings"}) == []
+
+
+def test_checker_puts_runs_above_org_and_kagent_and_below_the_api():
+    assert violations({"org/approvals.py": "from kompany.runs import desired_agents"})
+    assert violations({"kagent/agents.py": "from kompany.runs import desired_agents"})
+    assert violations({"runs/desired.py": "from kompany.api import create_app"})
+    assert violations({"runs/desired.py": "from kompany.kagent import AgentSpec\nfrom kompany.org import approve"}) == []

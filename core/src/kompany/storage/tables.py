@@ -440,3 +440,61 @@ policy_approval = Table(
     ),
     CheckConstraint("version >= 1"),
 )
+
+# Mirrors the migration; the open-deployment index is part of it as well.
+policy_deployment = Table(
+    "policy_deployment",
+    metadata,
+    Column("organization_id", Uuid, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("state", Text, nullable=False),
+    Column("error_code", Text),
+    Column("error_message", Text),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("in_force_at", DateTime(timezone=True)),
+    PrimaryKeyConstraint("organization_id", "version"),
+    ForeignKeyConstraint(
+        ["organization_id", "version"],
+        [policy_approval.c.organization_id, policy_approval.c.version],
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("state IN ('pending', 'applying', 'in_force', 'rejected', 'superseded')"),
+    CheckConstraint("error_code ~ '^[a-z][a-z_]{0,63}$'"),
+    CheckConstraint("char_length(error_message) <= 1000"),
+    CheckConstraint("attempts >= 0"),
+    CheckConstraint("state <> 'rejected' OR error_code IS NOT NULL"),
+    CheckConstraint("error_code IS NULL OR state IN ('rejected', 'superseded')"),
+    CheckConstraint("error_message IS NULL OR error_code IS NOT NULL"),
+    CheckConstraint("state = 'superseded' OR (state = 'in_force') = (in_force_at IS NOT NULL)"),
+    Index(
+        "policy_deployment_one_open",
+        "organization_id",
+        unique=True,
+        postgresql_where=text("state IN ('pending', 'applying')"),
+    ),
+)
+
+# Mirrors the migration; the trigger that makes a recorded revision immutable lives there.
+agent_revision = Table(
+    "agent_revision",
+    metadata,
+    Column("organization_id", Uuid, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("agent_id", Text, nullable=False),
+    Column("phase_id", Text, nullable=False),
+    Column("kagent_name", Text, nullable=False),
+    Column("revision", Text, nullable=False),
+    Column("tools", JSONB, nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("organization_id", "version", "agent_id", "phase_id"),
+    ForeignKeyConstraint(
+        ["organization_id", "version"],
+        [policy_deployment.c.organization_id, policy_deployment.c.version],
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("kagent_name ~ '^ka-[0-9a-f]{20}$'"),
+    CheckConstraint("char_length(revision) BETWEEN 1 AND 128"),
+    CheckConstraint("jsonb_typeof(tools) = 'object'"),
+    Index("agent_revision_lookup", "kagent_name", "revision"),
+)
