@@ -288,7 +288,6 @@ DATABASE_REFUSALS = [
         {"agents": [agent("dev"), agent("other", name="DEV")]},
         ErrorCode.DUPLICATE, "agent_name_key", id="two agent names that differ in case",
     ),
-    pytest.param({"agents": [agent("Dev")]}, ErrorCode.INVALID_VALUE, "agent_id_check", id="an uppercase agent id"),
     pytest.param(
         {"actions": {"files.read": {"class": "free"}}},
         ErrorCode.MISSING_REFERENCE, "action_rule_organization_id_extension_version_fkey",
@@ -308,20 +307,8 @@ DATABASE_REFUSALS = [
         id="an argument the tool does not have",
     ),
     pytest.param(
-        {"actions": {"github.get_issue": {"class": "free", "arguments": {"repository": {"one_of": []}}}}},
-        ErrorCode.INVALID_VALUE, "argument_rule_allowed_check", id="no allowed value",
-    ),
-    pytest.param(
-        {"actions": {"github.get_issue": {"class": "free", "caps": [{"max": 0, "per": "day"}]}}},
-        ErrorCode.INVALID_VALUE, "action_cap_max_check", id="a cap of zero",
-    ),
-    pytest.param(
         {"actions": {"github.get_issue": {"class": "free", "caps": [{"max": 1, "per": "day"}, {"max": 2, "per": "day"}]}}},
         ErrorCode.DUPLICATE, "action_cap_pkey", id="two caps for a period",
-    ),
-    pytest.param(
-        {"actions": {"github.get_issue": {"class": "maybe"}}},
-        ErrorCode.INVALID_VALUE, "action_rule_class_check", id="an unknown class",
     ),
     pytest.param(
         {"agents": [agent("dev", tools={"nowhere": ["github.get_issue"]})]},
@@ -331,10 +318,6 @@ DATABASE_REFUSALS = [
         {"phases": [{"id": "plan", "name": "A", "plan_confirmation": False}, {"id": "plan", "name": "B", "plan_confirmation": False}]},
         ErrorCode.DUPLICATE, "phase_pkey", id="a phase twice",
     ),
-    pytest.param({"budget": {"currency": "EUR", "monthly": 0, "unknown_cost": "stop"}}, ErrorCode.INVALID_VALUE, "policy_budget_monthly_check", id="a budget of zero"),
-    pytest.param({"budget": {"currency": "eur", "monthly": 1, "unknown_cost": "stop"}}, ErrorCode.INVALID_VALUE, "policy_budget_currency_check", id="a currency in lowercase"),
-    pytest.param({"approver": "anyone"}, ErrorCode.INVALID_VALUE, "policy_approver_check", id="an approver that is not the owner"),
-    pytest.param({"mission": "x" * 4001}, ErrorCode.INVALID_VALUE, "policy_mission_check", id="a mission that is too long"),
     pytest.param(
         {
             "agents": [agent("dev", tools={"plan": ["github.get_issue"]}), agent("other")],
@@ -349,7 +332,6 @@ DATABASE_REFUSALS = [
     ),
     pytest.param({"goals": [goal(**{"for": ["ghost"]})]}, ErrorCode.MISSING_REFERENCE, "goal_audience_organization_id_agent_id_fkey", id="an audience agent that does not exist"),
     pytest.param({"goals": [goal(**{"for": ["dev", "dev"]})]}, ErrorCode.DUPLICATE, "goal_audience_pkey", id="an agent twice in an audience"),
-    pytest.param({"goals": [goal(state="done")]}, ErrorCode.INVALID_VALUE, "goal_state_check", id="an unknown goal state"),
     pytest.param({"goals": [goal(cadence={"every": "week", "day": "mon"})]}, ErrorCode.INVALID_VALUE, "goal_check5", id="a weekly goal without a responsible"),
 ]
 
@@ -421,7 +403,7 @@ def test_a_refused_proposal_leaves_the_statute_in_force_untouched(engine, org, o
     in_force(engine, org, adr_example)
     before = canonical_adr(adr_example)
     with engine.begin() as connection:
-        for document in (minimal_with(agents=[agent("Dev")]), minimal_with(agents=[agent("a", "a")])):
+        for document in (minimal_with(agents=[agent("dev", "nobody")]), minimal_with(agents=[agent("a", "a")])):
             with pytest.raises(StatuteError):
                 propose(connection, org, document, owner, "r", NOW)
             assert read_statute(connection, org) == before
@@ -438,7 +420,7 @@ def test_validating_restores_the_deferral_of_the_constraints(engine, org, owner,
             propose(connection, org, rich(), owner, "r", NOW)
         else:
             with pytest.raises(StatuteError):
-                propose(connection, org, minimal_with(agents=[agent("Dev")]), owner, "r", NOW)
+                propose(connection, org, minimal_with(agents=[agent("dev", "nobody")]), owner, "r", NOW)
         # An action rule gone under its grant: refused at once if the constraints were left immediate.
         connection.execute(text("DELETE FROM kompany.action_rule WHERE tool = 'create_pull_request'"))
         with pytest.raises(IntegrityError) as error:
@@ -449,7 +431,7 @@ def test_validating_restores_the_deferral_of_the_constraints(engine, org, owner,
 def test_a_refused_proposal_writes_no_row_and_no_ledger_entry(engine, org, owner):
     before = events(engine)
     with engine.begin() as connection:
-        for document in (minimal_with(agents=[agent("Dev")]), minimal_with(agents=[agent("a", "a")]), []):
+        for document in (minimal_with(agents=[agent("dev", "nobody")]), minimal_with(agents=[agent("a", "a")]), []):
             with pytest.raises(StatuteError):
                 propose(connection, org, document, owner, "r", NOW)
         assert connection.execute(text("SELECT count(*) FROM kompany.policy_version")).scalar_one() == 0
@@ -481,13 +463,11 @@ def test_a_nul_character_is_refused_before_the_database(engine, org, owner, adr_
         assert read_statute(connection, org) == canonical_adr(adr_example)
 
 
-def test_a_cap_too_large_for_the_database_is_an_invalid_value(engine, org, owner, adr_example):
+def test_a_cap_too_large_for_the_database_is_refused_before_it(engine, org, owner, adr_example):
     document = copy.deepcopy(adr_example)
     document["actions"]["github.create_pull_request"]["caps"] = [{"max": 2**31, "per": "day"}]
-    with engine.begin() as connection:
-        with pytest.raises(StatuteError) as error:
-            propose(connection, org, document, owner, "r", NOW)
-        assert error.value.code == ErrorCode.INVALID_VALUE
+    error = refusal(engine, org, owner, document)
+    assert (error.code, error.path) == (ErrorCode.INVALID_DOCUMENT, "actions.github.create_pull_request.caps[0].max")
 
 
 def test_the_second_proposal_is_number_two_from_the_version_in_force(engine, org, owner, adr_example):

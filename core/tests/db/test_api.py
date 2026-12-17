@@ -244,6 +244,21 @@ def test_validation_errors_do_not_echo_the_input(client):
     assert "a-secret-pass" not in response.text
 
 
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        (SETUP, {"code": "c", "name": "n", "email": "e@x", "password": 12345678901234}),
+        (SETUP, {"code": 1, "name": "n", "email": "e@x", "password": "a-long-enough-pass"}),
+        (SESSIONS, {"email": "e@x", "password": "p", "transport": True}),
+        (SESSIONS, {"email": "e@x", "password": "p", "transport": 1}),
+        (SESSIONS, {"email": 5, "password": "p", "transport": "cookie"}),
+    ],
+)
+def test_a_value_of_the_wrong_type_is_refused_not_converted(client, path, body):
+    response = client.post(path, json=body)
+    assert (response.status_code, _error(response)) == (422, "invalid_request")
+
+
 def test_the_ledger_never_holds_a_secret(client, engine):
     code = _code(engine)
     client.post(SETUP, json={"code": code, "name": "Ada Lovelace", "email": EMAIL, "password": PASSWORD})

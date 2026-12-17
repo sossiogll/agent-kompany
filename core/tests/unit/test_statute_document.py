@@ -3,10 +3,10 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from pydantic import ValidationError
 
 from kompany.ledger.chain import canonical_json
 from kompany.org import MAX_DOCUMENT_BYTES, ErrorCode, StatuteError, parse_document
-from kompany.org.document import ToolId
 
 
 def refused(document, code=ErrorCode.INVALID_DOCUMENT) -> StatuteError:
@@ -32,7 +32,8 @@ def test_a_minimal_document_parses(minimal):
     statute = parse_document(minimal)
     assert statute.mission == "Keep the files tidy"
     assert statute.budget.monthly == Decimal(30)
-    assert statute.phases == statute.agents == statute.actions == statute.goals == ()
+    assert statute.phases == statute.agents == statute.goals == []
+    assert statute.actions == {}
 
 
 def test_the_adr_example_parses(adr_example):
@@ -40,16 +41,14 @@ def test_the_adr_example_parses(adr_example):
     assert [phase.id for phase in statute.phases] == ["analysis", "delivery"]
     (dev,) = statute.agents
     assert dev.reports_to is None
-    assert dev.tools["delivery"] == (ToolId("github", "get_issue"), ToolId("github", "create_pull_request"))
-    assert [(action.tool, action.class_) for action in statute.actions][2] == (
-        ToolId("github", "create_pull_request"),
-        "approval",
-    )
-    assert statute.actions[2].caps[0].max == 5
-    assert statute.actions[2].arguments[0].one_of == ("sossiogll/agent-kompany",)
+    assert dev.tools["delivery"] == ["github.get_issue", "github.create_pull_request"]
+    pull_request = statute.actions["github.create_pull_request"]
+    assert pull_request.class_ == "approval"
+    assert pull_request.caps[0].max == 5
+    assert pull_request.arguments["repository"].one_of == ["sossiogll/agent-kompany"]
     (goal,) = statute.goals
     assert goal.target.kind == "max" and goal.target.value == Decimal(10)
-    assert goal.audience == ("dev",) and goal.cadence.day == "mon"
+    assert goal.audience == ["dev"] and goal.cadence.day == "mon"
     assert goal.description == "" and goal.deadline is None
 
 
@@ -61,8 +60,9 @@ def test_the_optional_keys_of_a_goal_are_read(minimal):
         }
     ]
     (goal,) = parse_document(minimal).goals
-    assert (goal.description, goal.deadline, goal.audience) == ("d", date(2026, 12, 31), None)
-    assert goal.target.value == Decimal("2.5") and goal.cadence.day is None
+    assert (goal.description, goal.deadline, goal.audience) == ("d", date(2026, 12, 31), "all")
+    assert (goal.target.kind, goal.target.value) == ("min", Decimal("2.5"))
+    assert goal.cadence.every == "manual" and not hasattr(goal.cadence, "day")
 
 
 def test_a_document_must_be_an_object():
@@ -158,7 +158,7 @@ def test_a_missing_required_key_names_its_path(adr_example, expected, path):
         ),
         (["budget"], "budget.extra"),
         (["goals", 0], "goals[0].extra"),
-        (["goals", 0, "target"], "goals[0].target"),
+        (["goals", 0, "target"], "goals[0].target.extra"),
         (["goals", 0, "measure"], "goals[0].measure.extra"),
         (["goals", 0, "cadence"], "goals[0].cadence.extra"),
     ],
@@ -222,7 +222,7 @@ def test_an_unknown_key_names_its_path(adr_example):
         (["goals", 0, "target"], 5, "goals[0].target"),
         (["goals", 0, "target"], {}, "goals[0].target"),
         (["goals", 0, "target"], {"min": 1, "max": 2}, "goals[0].target"),
-        (["goals", 0, "target"], {"other": 1}, "goals[0].target"),
+        (["goals", 0, "target"], {"other": 1}, "goals[0].target.other"),
         (["goals", 0, "target"], {"max": "10"}, "goals[0].target.max"),
         (["goals", 0, "target"], {"max": True}, "goals[0].target.max"),
         (["goals", 0, "measure"], "x", "goals[0].measure"),
@@ -242,10 +242,10 @@ def test_a_manual_cadence_takes_no_day(adr_example):
     adr_example["goals"][0]["cadence"] = {"every": "manual", "day": "mon"}
     assert refused(adr_example).path == "goals[0].cadence.day"
     adr_example["goals"][0]["cadence"] = {"every": "manual"}
-    assert parse_document(adr_example).goals[0].cadence.day is None
+    assert parse_document(adr_example).goals[0].cadence.every == "manual"
 
 
-@pytest.mark.parametrize("tool_id", ["", "get_issue", ".get_issue", "github.", "."])
+@pytest.mark.parametrize("tool_id", ["", "get_issue", ".get_issue", "github.", ".", "github.get.issue", "GitHub.get_issue"])
 def test_a_tool_id_needs_an_extension_and_a_tool_around_a_dot(adr_example, tool_id):
     adr_example["agents"][0]["tools"]["analysis"][0] = tool_id
     assert refused(adr_example).path == "agents[0].tools.analysis[0]"
@@ -259,9 +259,9 @@ def test_every_place_that_names_a_tool_checks_the_id(adr_example):
     assert refused(adr_example).path == "goals[0].measure.tool"
 
 
-def test_a_tool_id_is_split_on_the_first_dot(minimal):
+def test_a_tool_name_has_no_dot(minimal):
     minimal["actions"] = {"a.b.c": {"class": "free"}}
-    assert parse_document(minimal).actions[0].tool == ToolId("a", "b.c")
+    assert refused(minimal).path == "actions.a.b.c"
 
 
 @pytest.mark.parametrize("deadline", ["2026-12-31", "2028-02-29", None])
@@ -284,14 +284,16 @@ def test_a_bool_is_not_a_number(adr_example, path):
     assert refused(adr_example)
 
 
-@pytest.mark.parametrize("monthly", [30, 30.5, 0.01, 99999999.99, 9999999999.99, 1e9, 0, -5])
-def test_a_budget_with_at_most_two_decimals_below_ten_to_the_tenth_passes_the_shape(minimal, monthly):
+@pytest.mark.parametrize("monthly", [30, 30.5, 0.01, 99999999.99, 9999999999.99, 1e9])
+def test_a_budget_above_zero_with_at_most_two_decimals_below_ten_to_the_tenth_passes(minimal, monthly):
     minimal["budget"]["monthly"] = monthly
     assert parse_document(minimal).budget.monthly == Decimal(repr(monthly))
 
 
-@pytest.mark.parametrize("monthly", [0.001, 30.123, 1 / 3, 0.1 + 0.2, 1e-5, 10**10, 10.0**10, 1e22, 10**30, -(10**10)])
-def test_a_budget_the_column_would_round_or_overflow_is_refused(minimal, monthly):
+@pytest.mark.parametrize(
+    "monthly", [0, 0.0, -5, 0.001, 30.123, 1 / 3, 0.1 + 0.2, 1e-5, 10**10, 10.0**10, 1e22, 10**30, -(10**10)]
+)
+def test_a_budget_that_is_not_positive_or_the_column_would_round_or_overflow_is_refused(minimal, monthly):
     minimal["budget"]["monthly"] = monthly
     assert refused(minimal).path == "budget.monthly"
 
@@ -302,8 +304,12 @@ def test_a_float_is_taken_by_its_printed_digits(minimal):
 
 
 def padded(minimal, size: int) -> dict:
-    minimal["mission"] = ""
-    minimal["mission"] = "x" * (size - len(canonical_json(minimal).encode()))
+    """A valid document of exactly `size` bytes: the allowed values of a rule are the one place with room for it."""
+    values = [""] * 256
+    minimal["actions"] = {"a.b": {"class": "free", "arguments": {"p": {"one_of": values}}}}
+    missing = size - len(canonical_json(minimal).encode())
+    for n in range(256):
+        values[n] = "x" * (missing // 256 + (n < missing % 256))
     assert len(canonical_json(minimal).encode()) == size
     return minimal
 
@@ -323,3 +329,119 @@ def test_the_cap_counts_bytes_not_characters(minimal):
 
 def test_the_example_is_what_json_gives_back(adr_example):
     assert parse_document(json.loads(json.dumps(adr_example))) == parse_document(adr_example)
+
+
+def dotted(path: list) -> str:
+    return "".join(f"[{step}]" if isinstance(step, int) else f".{step}" for step in path).lstrip(".")
+
+
+@pytest.mark.parametrize(
+    "path, valid, invalid",
+    [
+        (["mission"], "x" * 4000, "x" * 4001),
+        (["budget", "currency"], "EUR", "eur"),
+        (["budget", "currency"], "USD", "EURO"),
+        (["budget", "unknown_cost"], "approval", "ask"),
+        (["approver"], "owner", "anyone"),
+        (["phases", 0, "id"], "a" + "b" * 30, "a" + "b" * 31),
+        (["phases", 0, "name"], "n" * 120, "n" * 121),
+        (["phases", 0, "name"], "n", ""),
+        (["agents", 0, "id"], "dev", "Dev"),
+        (["agents", 0, "id"], "a-1", "1a"),
+        (["agents", 0, "id"], "a", "a_b"),
+        (["agents", 0, "name"], "n" * 120, "n" * 121),
+        (["agents", 0, "role"], "r" * 4000, "r" * 4001),
+        (["agents", 0, "model"], "m", "-m"),
+        (["agents", 0, "model"], "a" * 253, "a" * 254),
+        (["agents", 0, "model"], "a.b-c", "a.b-"),
+        (["actions", "github.get_issue", "class"], "forbidden", "maybe"),
+        (["actions", "github.create_pull_request", "caps", 0, "max"], 2147483647, 2147483648),
+        (["actions", "github.create_pull_request", "caps", 0, "max"], 1, 0),
+        (["actions", "github.create_pull_request", "caps", 0, "per"], "month", "year"),
+        (["actions", "github.create_pull_request", "arguments", "repository", "one_of"], ["a"] * 256, ["a"] * 257),
+        (["actions", "github.create_pull_request", "arguments", "repository", "one_of"], [None], []),
+        (["extensions", "github"], "A" + "b" * 63, "-1.0"),
+        (["goals", 0, "id"], "g", "G"),
+        (["goals", 0, "title"], "t" * 120, "t" * 121),
+        (["goals", 0, "description"], "d" * 1000, "d" * 1001),
+        (["goals", 0, "state"], "reached", "done"),
+        (["goals", 0, "cadence", "day"], "sun", "sunday"),
+    ],
+)
+def test_a_value_at_its_boundary_passes_and_beyond_it_is_refused(adr_example, path, valid, invalid):
+    assert parse_document(with_path(adr_example, path, valid))
+    assert refused(with_path(adr_example, path, invalid)).path == dotted(path)
+
+
+def test_an_extension_name_and_its_tools_follow_their_patterns(adr_example):
+    adr_example["extensions"] = {"Github": "1.2.0"}
+    assert refused(adr_example).path == "extensions.Github"
+    adr_example["extensions"] = {"github": "1.2.0"}
+    adr_example["actions"]["github." + "t" * 65] = {"class": "free"}
+    assert refused(adr_example).path.startswith("actions.github.")
+
+
+def test_a_parameter_name_is_between_one_and_128_characters(adr_example):
+    arguments = adr_example["actions"]["github.create_pull_request"]["arguments"]
+    arguments["p" * 128] = {"one_of": [1]}
+    assert parse_document(adr_example)
+    del arguments["p" * 128]
+    arguments["p" * 129] = {"one_of": [1]}
+    assert refused(adr_example).path == "actions.github.create_pull_request.arguments." + "p" * 129
+
+
+def test_an_allowed_value_is_any_json_value(adr_example):
+    values = ["a", 1, 2.5, True, None, [1, [2]], {"x": {"y": None}}]
+    adr_example["actions"]["github.create_pull_request"]["arguments"]["repository"]["one_of"] = values
+    assert parse_document(adr_example).actions["github.create_pull_request"].arguments["repository"].one_of == values
+
+
+def test_a_document_has_at_most_twelve_goals(adr_example):
+    goal = adr_example["goals"][0]
+    adr_example["goals"] = [{**goal, "id": f"g{n}"} for n in range(12)]
+    assert len(parse_document(adr_example).goals) == 12
+    adr_example["goals"].append({**goal, "id": "g12"})
+    assert refused(adr_example).path == "goals"
+
+
+@pytest.mark.parametrize("target", [{"min": 0}, {"max": -3.5}, {"min": 10**30}])
+def test_a_target_is_one_finite_number(adr_example, target):
+    adr_example["goals"][0]["target"] = target
+    (kind, amount), = target.items()
+    goal = parse_document(adr_example).goals[0]
+    assert (goal.target.kind, goal.target.value) == (kind, Decimal(repr(amount)))
+
+
+def test_a_target_set_to_null_is_not_a_target_of_a_kind(adr_example):
+    adr_example["goals"][0]["target"] = {"max": None}
+    assert refused(adr_example).path == "goals[0].target"
+
+
+@pytest.mark.parametrize("audience", [[], ["dev", "dev"], "all"])
+def test_an_audience_is_all_or_a_list_of_agent_ids(adr_example, audience):
+    adr_example["goals"][0]["for"] = audience
+    assert parse_document(adr_example).goals[0].audience == audience
+
+
+def test_an_unknown_kind_of_cadence_is_refused_without_echoing_it(adr_example):
+    adr_example["goals"][0]["cadence"]["every"] = "secret-kind"
+    error = refused(adr_example)
+    assert error.path == "goals[0].cadence.every" and "secret" not in str(error)
+    del adr_example["goals"][0]["cadence"]["every"]
+    assert refused(adr_example).path == "goals[0].cadence.every"
+
+
+def test_a_refusal_does_not_echo_the_value(adr_example):
+    adr_example["agents"][0]["id"] = "Secret-Value"
+    adr_example["goals"][0]["deadline"] = "secret"
+    assert "ecret" not in str(refused(adr_example))
+    adr_example["agents"][0]["id"] = "dev"
+    assert "ecret" not in str(refused(adr_example))
+
+
+def test_the_models_are_frozen_and_serialize_by_alias(adr_example):
+    statute = parse_document(adr_example)
+    with pytest.raises(ValidationError):
+        statute.agents[0].name = "other"
+    assert statute.model_dump()["goals"][0]["for"] == ["dev"]
+    assert statute.model_dump()["actions"]["github.get_issue"]["class"] == "free"
