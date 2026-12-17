@@ -200,3 +200,24 @@ Se il 2.6a trova revisioni diverse, l'ADR torna in discussione prima del 2.6b.
 - I tetti a finestra mobile o per giorno di calendario (che chiede un fuso orario nello statuto).
 - La conservazione di `tool_call`.
 - L'approvazione registrata nel core, da disegnare con i giri.
+
+## Modifiche
+
+### 2026-12-17: le verifiche del 2.6a
+
+Fatte su `kagent-prova` (kagent 1.0.2), con il permesso di Sossio del 2026-12-17 («Sì, procedi»): un server MCP finto
+dietro `actorJwt: {audiences: [kompany-core, kagent-agent-info]}`, un `Agent` sull'harness predefinito con due
+strumenti, una sessione. Tutto è stato cancellato alla fine.
+
+- **La revisione è la stessa.** `ResolveAgentIdentity`, chiamata dal server con il JWT ricevuto, ha restituito per ogni
+  richiesta la sessione del soggetto del JWT, l'uid dell'`Agent` e una `runtime_revision` uguale a
+  `latestSuccessfulRevision` dello stato dell'`Agent` (un digest di 64 caratteri esadecimali). L'ammissione con
+  `agent_revision` funziona come descritta.
+- **Due pubblici funzionano:** il JWT porta `aud: [kagent-agent-info, kompany-core]`, emittente
+  `https://idp.ate-system.svc`, durata 900 s.
+- **I nomi con `__` passano intatti** fino al modello (Gemini, che li mostra come `default_api:prova__uno`) e tornano
+  intatti nelle chiamate, anche uno di 47 caratteri con trattini.
+- Non provati: l'harness `claude` (nessun `ModelConfig` Anthropic sulla VM), un JWT senza `kagent-agent-info` (la
+  documentazione di kagent dice che è rifiutato).
+
+Il 2.6b può partire senza cambiare l'ADR.
