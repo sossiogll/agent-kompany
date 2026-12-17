@@ -4,6 +4,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     MetaData,
     Table,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 SCHEMA = "kompany"
 
@@ -73,4 +75,48 @@ login_failure = Table(
     Column("at", DateTime(timezone=True), nullable=False),
     Index("login_failure_email_at_idx", "email", "at"),
     Index("login_failure_at_idx", "at"),
+)
+
+# Mirrors the migration; the triggers that make a registered version immutable live there.
+extension_version = Table(
+    "extension_version",
+    metadata,
+    Column("extension", Text, primary_key=True),
+    Column("version", Text, primary_key=True),
+    Column("content_hash", Text, nullable=False),
+    Column("registered_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("extension ~ '^[a-z][a-z0-9-]{0,62}$'"),
+    CheckConstraint("version ~ '^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$'"),
+    CheckConstraint("char_length(content_hash) = 64"),
+)
+
+catalog_tool = Table(
+    "catalog_tool",
+    metadata,
+    Column("extension", Text, primary_key=True),
+    Column("version", Text, primary_key=True),
+    Column("name", Text, primary_key=True),
+    Column("description", Text, nullable=False),
+    Column("input_schema", JSONB, nullable=False),
+    ForeignKeyConstraint(
+        ["extension", "version"], [extension_version.c.extension, extension_version.c.version], ondelete="CASCADE"
+    ),
+    CheckConstraint("name ~ '^[A-Za-z0-9_-]{1,64}$'"),
+    CheckConstraint("char_length(description) <= 4096"),
+    CheckConstraint("jsonb_typeof(input_schema) = 'object'"),
+)
+
+catalog_tool_parameter = Table(
+    "catalog_tool_parameter",
+    metadata,
+    Column("extension", Text, primary_key=True),
+    Column("version", Text, primary_key=True),
+    Column("tool", Text, primary_key=True),
+    Column("name", Text, primary_key=True),
+    ForeignKeyConstraint(
+        ["extension", "version", "tool"],
+        [catalog_tool.c.extension, catalog_tool.c.version, catalog_tool.c.name],
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("char_length(name) BETWEEN 1 AND 128"),
 )
