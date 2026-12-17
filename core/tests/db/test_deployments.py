@@ -4,19 +4,13 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from support import NOW, minimal_with, rich, rows
+from support import NOW, approve_next, rich, rows
 
-from kompany.org import ErrorCode, StatuteError, approve, create_organization, deployment, propose
+from kompany.org import ErrorCode, StatuteError, approve, create_organization, deployment
 
 pytestmark = pytest.mark.db
 
 LATER = NOW + timedelta(hours=1)
-
-
-def approve_next(engine, org, owner, document=None, now=NOW) -> int:
-    with engine.begin() as connection:
-        proposal = propose(connection, org, document or minimal_with(), owner, "r", now)
-        return approve(connection, org, proposal.number, owner, now).version
 
 
 def states(engine, org) -> list[tuple]:
