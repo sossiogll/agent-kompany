@@ -296,3 +296,26 @@ Nessuna sul formato. Restano fuori da questo ADR, ognuna con la sua decisione:
 - l'installazione delle estensioni e l'approvazione dei manifest;
 - la credenziale per l'esportazione su GitHub (passo 2.4);
 - i messaggi fra capi reparto.
+
+## Modifiche
+
+### 2026-12-17: approvare riscrive lo statuto
+
+Il punto 4 di «Proposte e approvazione» dice che approvare applica le differenze alle tabelle. L'implementazione
+(agent-kompany#13) cancella le righe dello statuto in vigore e scrive quelle della versione approvata, nella stessa
+transazione e con gli stessi controlli: blocco dell'organizzazione, versione di partenza, vincoli verificati prima
+dell'approvazione, impronta della fotografia uguale a quella della proposta.
+
+Sossio ha accettato la scelta il 2026-12-17, perché:
+
+- **il risultato è lo stesso:** nessun'altra tabella punta alle righe dello statuto, quindi nulla resta a indicare una
+  riga cancellata;
+- **una sola strada scrive lo statuto:** la stessa funzione serve alla validazione in savepoint e all'approvazione, e
+  non serve una seconda logica che calcoli e applichi le differenze;
+- **l'organigramma non si sposta mai con un aggiornamento:** le profondità si scrivono da capo e la `UPDATE` ricorsiva
+  descritta in «L'organigramma» non viene eseguita, così sparisce anche il rischio di un ramo spostato sotto un suo
+  discendente.
+
+Vale finché nessuna tabella fuori dallo statuto punta alle sue righe. Quando task, giri o sessioni punteranno agli
+agenti o agli obiettivi, cancellare e reinserire non basta più: l'approvazione dovrà applicare le differenze, e la
+decisione si riapre con quel lavoro. Il modulo `org/approvals.py` lo dice nel suo commento iniziale.
