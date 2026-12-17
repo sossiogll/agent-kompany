@@ -402,3 +402,22 @@ goal.append_constraint(
         **DEFERRED,
     )
 )
+
+# Mirrors the migration; the trigger that makes a proposal immutable lives there.
+policy_version = Table(
+    "policy_version",
+    metadata,
+    Column("organization_id", Uuid, ForeignKey(organization.c.id, ondelete="CASCADE"), nullable=False),
+    Column("number", Integer, nullable=False),
+    Column("base_version", Integer),
+    Column("document", JSONB, nullable=False),
+    Column("document_hash", Text, nullable=False),
+    Column("proposed_by", Uuid, ForeignKey(account.c.id), nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("proposed_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("organization_id", "number"),
+    CheckConstraint("number >= 1"),
+    CheckConstraint("jsonb_typeof(document) = 'object'"),
+    CheckConstraint("char_length(document_hash) = 64"),
+    CheckConstraint("char_length(reason) <= 1000"),
+)

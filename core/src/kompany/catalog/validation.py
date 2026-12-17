@@ -7,6 +7,7 @@ from typing import Any
 from kompany.catalog.errors import CatalogError, ErrorCode
 from kompany.catalog.types import Tool, ToolDeclaration
 from kompany.ledger.chain import canonical_json
+from kompany.storage.text import contains_nul
 
 # Reserved for the tools the core itself offers.
 RESERVED_EXTENSION = "kompany"
@@ -67,7 +68,7 @@ def _validate_tool(declaration: ToolDeclaration) -> Tool:
             ErrorCode.INVALID_TOOL_NAME, "a tool name must have 1 to 64 letters, digits, underscores or hyphens"
         )
     description = declaration.description
-    if not isinstance(description, str) or _has_nul(description):
+    if not isinstance(description, str) or contains_nul(description):
         raise CatalogError(ErrorCode.INVALID_DESCRIPTION, f"the description of tool {name!r} must be text without NUL characters")
     if len(description) > MAX_DESCRIPTION:
         raise CatalogError(
@@ -93,7 +94,7 @@ def _validate_input_schema(tool: str, schema: Mapping[str, Any]) -> dict[str, An
     try:
         text = canonical_json(dict(schema))
         stored = json.loads(text)
-        faithful = stored == dict(schema) and not _has_nul(stored)
+        faithful = stored == dict(schema) and not contains_nul(stored)
     except (TypeError, ValueError, RecursionError):
         faithful = False
     if not faithful:
@@ -107,14 +108,3 @@ def _validate_input_schema(tool: str, schema: Mapping[str, Any]) -> dict[str, An
 
 def _invalid_schema(tool: str, reason: str) -> CatalogError:
     return CatalogError(ErrorCode.INVALID_INPUT_SCHEMA, f"the input schema of tool {tool!r} {reason}")
-
-
-def _has_nul(value: Any) -> bool:
-    """Postgres cannot store NUL in text or jsonb."""
-    if isinstance(value, str):
-        return "\x00" in value
-    if isinstance(value, list):
-        return any(_has_nul(item) for item in value)
-    if isinstance(value, dict):
-        return any(_has_nul(key) or _has_nul(item) for key, item in value.items())
-    return False

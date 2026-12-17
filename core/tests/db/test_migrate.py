@@ -17,7 +17,7 @@ def test_migrate_twice_does_not_fail(empty_engine, database_url):
     assert main(["migrate"], environ) == 0
     assert main(["migrate"], environ) == 0
     with empty_engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0004"
+        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0005"
 
 
 def test_concurrent_migrate_processes_all_succeed(empty_engine, database_url):
@@ -27,7 +27,7 @@ def test_concurrent_migrate_processes_all_succeed(empty_engine, database_url):
     failures = [error for process in processes if process.wait(timeout=60) != 0 for error in [process.stderr.read()]]
     assert failures == []
     with empty_engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0004"
+        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0005"
 
 
 def test_tables_match_the_migrations(engine, monkeypatch):
