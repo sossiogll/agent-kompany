@@ -1,6 +1,8 @@
+from uuid import uuid4
+
 import pytest
 
-from kompany.access import AccessError, ErrorCode
+from kompany.access import AccessError, Account, ErrorCode, require_owner
 from kompany.access.passwords import hash_password, needs_rehash, verify_password
 from kompany.access.tokens import hash_secret, new_secret
 from kompany.access.validation import validate_email, validate_name, validate_password
@@ -62,3 +64,15 @@ def test_a_corrupt_stored_hash_counts_as_a_mismatch():
 
 def test_every_error_code_has_an_http_status():
     assert set(STATUS) == set(ErrorCode)
+
+
+def test_the_owner_is_allowed():
+    require_owner(Account(uuid4(), "Ada", "ada@example.test", "owner"))
+
+
+@pytest.mark.parametrize("role", ["admin", "member", "", "Owner"])
+def test_any_other_role_is_not_allowed(role):
+    """The database holds only the owner today, so another role is forged here."""
+    with pytest.raises(AccessError) as error:
+        require_owner(Account(uuid4(), "Bob", "bob@example.test", role))
+    assert error.value.code == ErrorCode.NOT_ALLOWED

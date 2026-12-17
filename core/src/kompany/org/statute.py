@@ -1,10 +1,12 @@
+import hashlib
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, Table, delete, insert, select
 
-from kompany.org.document import Agent, Goal, Statute, WeeklyCadence
+from kompany.ledger.chain import canonical_json
+from kompany.org.document import Agent, Goal, Statute, WeeklyCadence, canonical_number
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
 from kompany.storage.tables import (
     action_cap,
@@ -106,6 +108,18 @@ def write_statute(connection: Connection, organization_id: UUID, statute: Statut
         for table, table_rows in rows.items():
             if table_rows:
                 connection.execute(insert(table), [{"organization_id": organization_id, **row} for row in table_rows])
+
+
+def version_in_force(connection: Connection, organization_id: UUID) -> int | None:
+    """The number of the version in force, or None when the organization has no statute."""
+    return connection.execute(
+        select(policy.c.version).where(policy.c.organization_id == organization_id)
+    ).scalar_one_or_none()
+
+
+def document_hash(document: dict[str, Any]) -> str:
+    """The hash of a document in canonical form: what a proposal and the snapshot read back are compared by."""
+    return hashlib.sha256(canonical_json(document).encode()).hexdigest()
 
 
 def read_statute(connection: Connection, organization_id: UUID) -> dict[str, Any] | None:
@@ -249,7 +263,7 @@ def _goal_document(row: Any, audiences: dict[str, list[str]]) -> dict[str, Any]:
 def _canonical(value: Any) -> Any:
     """Numbers in one form: a whole number is an int, any other a float, wherever it sits in the value."""
     if isinstance(value, Decimal):
-        return int(value) if value == value.to_integral_value() else float(value)
+        return canonical_number(value)
     if isinstance(value, float):
         return int(value) if value.is_integer() else value
     if isinstance(value, list):

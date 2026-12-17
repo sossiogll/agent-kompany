@@ -10,6 +10,7 @@ class ErrorCode(StrEnum):
     INVALID_NAME = "invalid_name"
     INVALID_CREDENTIALS = "invalid_credentials"
     NOT_AUTHENTICATED = "not_authenticated"
+    NOT_ALLOWED = "not_allowed"
     LOGIN_LOCKED = "login_locked"
 
 

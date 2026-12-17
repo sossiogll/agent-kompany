@@ -14,6 +14,12 @@ class ErrorCode(StrEnum):
     INVALID_VALUE = "invalid_value"
     MISSING_REFERENCE = "missing_reference"
     DUPLICATE = "duplicate"
+    UNKNOWN_PROPOSAL = "unknown_proposal"
+    ALREADY_APPROVED = "already_approved"
+    STALE_PROPOSAL = "stale_proposal"
+    NO_STATUTE = "no_statute"
+    UNKNOWN_VERSION = "unknown_version"
+    SNAPSHOT_MISMATCH = "snapshot_mismatch"
 
 
 # What a statute can break in Postgres: check and not-null, a value the column type cannot hold, foreign key, unique.
