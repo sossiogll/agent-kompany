@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Table, delete, insert, select
 
-from kompany.org.document import Agent, Goal, Statute
+from kompany.org.document import Agent, Goal, Statute, WeeklyCadence
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
 from kompany.storage.tables import (
     action_cap,
@@ -32,6 +32,7 @@ def write_statute(connection: Connection, organization_id: UUID, statute: Statut
     """
     depths = _depths(statute.agents)
     pinned = statute.extensions
+    actions = [(_split(tool_id), item) for tool_id, item in statute.actions.items()]
     with statute_errors():
         connection.execute(delete(policy).where(policy.c.organization_id == organization_id))
         connection.execute(
@@ -65,38 +66,41 @@ def write_statute(connection: Connection, organization_id: UUID, statute: Statut
             ],
             action_rule: [
                 {
-                    "extension": item.tool.extension,
-                    "version": pinned.get(item.tool.extension, UNPINNED),
-                    "tool": item.tool.tool,
+                    "extension": extension,
+                    "version": pinned.get(extension, UNPINNED),
+                    "tool": tool,
                     "class": item.class_,
                 }
-                for item in statute.actions
+                for (extension, tool), item in actions
             ],
             action_cap: [
-                {"extension": item.tool.extension, "tool": item.tool.tool, "period": cap.per, "max": cap.max}
-                for item in statute.actions
+                {"extension": extension, "tool": tool, "period": cap.per, "max": cap.max}
+                for (extension, tool), item in actions
                 for cap in item.caps
             ],
             argument_rule: [
                 {
-                    "extension": item.tool.extension,
-                    "version": pinned.get(item.tool.extension, UNPINNED),
-                    "tool": item.tool.tool,
-                    "parameter": rule.parameter,
-                    "allowed": list(rule.one_of),
+                    "extension": extension,
+                    "version": pinned.get(extension, UNPINNED),
+                    "tool": tool,
+                    "parameter": parameter,
+                    "allowed": rule.one_of,
                 }
-                for item in statute.actions
-                for rule in item.arguments
+                for (extension, tool), item in actions
+                for parameter, rule in item.arguments.items()
             ],
             tool_grant: [
-                {"agent_id": item.id, "phase_id": phase_id, "extension": tool.extension, "tool": tool.tool}
+                {"agent_id": item.id, "phase_id": phase_id, "extension": extension, "tool": tool}
                 for item in statute.agents
-                for phase_id, tools in item.tools.items()
-                for tool in tools
+                for phase_id, tool_ids in item.tools.items()
+                for extension, tool in map(_split, tool_ids)
             ],
             goal: [_goal_row(item, position) for position, item in enumerate(statute.goals)],
             goal_audience: [
-                {"goal_id": item.id, "agent_id": member} for item in statute.goals for member in item.audience or ()
+                {"goal_id": item.id, "agent_id": member}
+                for item in statute.goals
+                if item.audience != "all"
+                for member in item.audience
             ],
         }
         for table, table_rows in rows.items():
@@ -174,7 +178,12 @@ def _rows(connection: Connection, table: Table, organization_id: UUID) -> list[A
     return connection.execute(select(table).where(table.c.organization_id == organization_id)).mappings().all()
 
 
-def _depths(agents: tuple[Agent, ...]) -> dict[str, int]:
+def _split(tool_id: str) -> tuple[str, str]:
+    extension, _, tool = tool_id.partition(".")
+    return extension, tool
+
+
+def _depths(agents: list[Agent]) -> dict[str, int]:
     """The depth of each agent in the org chart, by walking up from it for at most as many steps as there are agents.
 
     A superior that is not in the document counts as a root, so the database's foreign key is the one that refuses it.
@@ -199,6 +208,7 @@ def _depths(agents: tuple[Agent, ...]) -> dict[str, int]:
 
 
 def _goal_row(item: Goal, position: int) -> dict[str, Any]:
+    measure_extension, measure_tool = _split(item.measure.tool) if item.measure else (None, None)
     return {
         "id": item.id,
         "position": position,
@@ -207,13 +217,13 @@ def _goal_row(item: Goal, position: int) -> dict[str, Any]:
         "deadline": item.deadline,
         "target_kind": item.target and item.target.kind,
         "target_value": item.target and item.target.value,
-        "for_all": item.audience is None,
+        "for_all": item.audience == "all",
         "responsible_id": item.responsible,
         "measure_phase": item.measure and item.measure.phase,
-        "measure_extension": item.measure and item.measure.tool.extension,
-        "measure_tool": item.measure and item.measure.tool.tool,
+        "measure_extension": measure_extension,
+        "measure_tool": measure_tool,
         "cadence": item.cadence.every,
-        "cadence_day": item.cadence.day,
+        "cadence_day": item.cadence.day if isinstance(item.cadence, WeeklyCadence) else None,
         "state": item.state,
     }
 

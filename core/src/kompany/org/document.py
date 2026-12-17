@@ -1,151 +1,225 @@
-"""The statute document, schema 1: its shape, as typed values.
+"""The statute document, schema 1, as strict models.
 
-Only the shape is checked here. Every rule on a value (lengths, patterns, enums, references, uniqueness, the org
-chart) is the database's, through the constraints of the statute tables: a rule written twice would end up different.
-The exceptions are the ones the database would not refuse but change in silence.
+These models are what a client may send and what the published contract shows. Every constraint the database also
+holds is declared here with the same values, in the constants below, so that a document is refused before the
+database is asked; the tests keep the two sides in agreement. The database stays the last guarantee: it alone checks
+what needs the other rows (references, uniqueness, the org chart).
 """
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any, Literal
+
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    PlainSerializer,
+    StringConstraints,
+    ValidationError,
+    WithJsonSchema,
+    WrapValidator,
+    model_validator,
+)
 
 from kompany.ledger.chain import canonical_json
-from kompany.storage.text import contains_nul
 from kompany.org.errors import ErrorCode, StatuteError
+from kompany.storage.text import contains_nul
 
 SCHEMA = 1
 MAX_DOCUMENT_BYTES = 262144
+
+OBJECT_ID = r"^[a-z][a-z0-9-]{0,30}$"
+MODEL_NAME = r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"
+EXTENSION = r"^[a-z][a-z0-9-]{0,62}$"
+VERSION = r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$"
+TOOL_ID = r"^[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9_-]{1,64}$"
+CURRENCY = r"^[A-Z]{3}$"
+ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+MAX_NAME_LENGTH = 120
+MAX_ROLE_LENGTH = 4000
+MAX_MISSION_LENGTH = 4000
+MAX_DESCRIPTION_LENGTH = 1000
+MAX_PARAMETER_LENGTH = 128
+MAX_GOALS = 12
+MAX_ALLOWED_VALUES = 256
+MAX_CAP = 2147483647
 # NUMERIC(12, 2) holds 10 digits before the point and 2 after.
 MAX_MONTHLY = Decimal(10) ** 10
 MONTHLY_DECIMALS = 2
-DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+ObjectId = Annotated[str, StringConstraints(pattern=OBJECT_ID)]
+Name = Annotated[str, StringConstraints(min_length=1, max_length=MAX_NAME_LENGTH)]
+ToolId = Annotated[str, StringConstraints(pattern=TOOL_ID)]
 
 
-@dataclass(frozen=True)
-class ToolId:
-    extension: str
-    tool: str
+def _decimal(value: Any) -> Any:
+    """A number as the exact decimal of the digits it was written with; a float is taken by what it prints.
 
-    def __str__(self) -> str:
-        return f"{self.extension}.{self.tool}"
+    Anything else is left as it is, for the model to refuse.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return value
+    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
 
 
-@dataclass(frozen=True)
-class Phase:
-    id: str
-    name: str
+Number = Annotated[Decimal, BeforeValidator(_decimal), WithJsonSchema({"type": "number"})]
+Monthly = Annotated[
+    Decimal,
+    Field(gt=0, lt=MAX_MONTHLY, decimal_places=MONTHLY_DECIMALS),
+    BeforeValidator(_decimal),
+    WithJsonSchema({"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": int(MAX_MONTHLY)}),
+]
+
+
+def _iso_date(value: Any) -> Any:
+    if isinstance(value, str) and ISO_DATE.fullmatch(value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise ValueError("must be a real date written YYYY-MM-DD")
+
+
+Deadline = Annotated[
+    date, BeforeValidator(_iso_date), WithJsonSchema({"type": "string", "format": "date"})
+]
+
+
+class Part(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, serialize_by_alias=True)
+
+
+class Phase(Part):
+    id: ObjectId
+    name: Name
     plan_confirmation: bool
 
 
-@dataclass(frozen=True)
-class Agent:
+class Agent(Part):
     """`tools` maps a phase id to the tools the agent has in that phase."""
 
-    id: str
-    name: str
-    role: str
-    reports_to: str | None
-    model: str
-    tools: Mapping[str, tuple[ToolId, ...]]
+    id: ObjectId
+    name: Name
+    role: Annotated[str, StringConstraints(max_length=MAX_ROLE_LENGTH)]
+    reports_to: ObjectId | None
+    model: Annotated[str, StringConstraints(pattern=MODEL_NAME)]
+    tools: dict[ObjectId, list[ToolId]]
 
 
-@dataclass(frozen=True)
-class Cap:
-    max: int
-    per: str
+class Cap(Part):
+    max: Annotated[int, Field(ge=1, le=MAX_CAP)]
+    per: Literal["hour", "day", "week", "month"]
 
 
-@dataclass(frozen=True)
-class ArgumentRule:
-    parameter: str
-    one_of: tuple[Any, ...]
+class ArgumentRule(Part):
+    one_of: Annotated[list[JsonValue], Field(min_length=1, max_length=MAX_ALLOWED_VALUES)]
 
 
-@dataclass(frozen=True)
-class Action:
+class Action(Part):
+    class_: Literal["free", "approval", "forbidden"] = Field(alias="class")
+    caps: list[Cap] = []
+    arguments: dict[Annotated[str, StringConstraints(min_length=1, max_length=MAX_PARAMETER_LENGTH)], ArgumentRule] = {}
+
+
+class Budget(Part):
+    currency: Annotated[str, StringConstraints(pattern=CURRENCY)]
+    monthly: Monthly
+    unknown_cost: Literal["stop", "approval"]
+
+
+class Target(Part):
+    """Exactly one of `min` and `max`, written as a number."""
+
+    min: Number | None = None
+    max: Number | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "Target":
+        if len(self.model_fields_set) != 1 or self.kind is None:
+            raise ValueError("must be an object with exactly one of min and max, as a number")
+        return self
+
+    @property
+    def kind(self) -> Literal["min", "max"] | None:
+        return "min" if self.min is not None else "max" if self.max is not None else None
+
+    @property
+    def value(self) -> Decimal:
+        return self.min if self.min is not None else self.max
+
+
+class Measure(Part):
+    phase: ObjectId
     tool: ToolId
-    class_: str
-    caps: tuple[Cap, ...]
-    arguments: tuple[ArgumentRule, ...]
 
 
-@dataclass(frozen=True)
-class Budget:
-    currency: str
-    monthly: Decimal
-    unknown_cost: str
+class ManualCadence(Part):
+    every: Literal["manual"]
 
 
-@dataclass(frozen=True)
-class Target:
-    kind: str
-    value: Decimal
+class WeeklyCadence(Part):
+    every: Literal["week"]
+    day: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
-@dataclass(frozen=True)
-class Measure:
-    phase: str
-    tool: ToolId
+def _all_or_agents(value: Any, handler: Any) -> Any:
+    return value if isinstance(value, str) and value == "all" else handler(value)
 
 
-@dataclass(frozen=True)
-class Cadence:
-    every: str
-    day: str | None
+# "all", or the agents the goal is for: a list as far as the validation of its items goes.
+Audience = Annotated[
+    list[ObjectId],
+    WrapValidator(_all_or_agents, json_schema_input_type=Literal["all"] | list[ObjectId]),
+    PlainSerializer(lambda value: value, return_type=Literal["all"] | list[ObjectId]),
+]
 
 
-@dataclass(frozen=True)
-class Goal:
-    """`audience` is None for a goal that is for all the agents."""
-
-    id: str
-    title: str
-    description: str
-    deadline: date | None
-    target: Target | None
-    measure: Measure | None
-    responsible: str | None
-    audience: tuple[str, ...] | None
-    cadence: Cadence
-    state: str
+class Goal(Part):
+    id: ObjectId
+    title: Name
+    description: Annotated[str, StringConstraints(max_length=MAX_DESCRIPTION_LENGTH)] = ""
+    deadline: Deadline | None = None
+    target: Target | None = None
+    measure: Measure | None = None
+    responsible: ObjectId | None = None
+    audience: Audience = Field(alias="for")
+    cadence: Annotated[ManualCadence | WeeklyCadence, Field(discriminator="every")]
+    state: Literal["active", "paused", "reached"]
 
 
-@dataclass(frozen=True)
-class Statute:
-    mission: str
-    extensions: Mapping[str, str]
-    phases: tuple[Phase, ...]
-    agents: tuple[Agent, ...]
-    actions: tuple[Action, ...]
+class Statute(Part):
+    schema_: Literal[1] = Field(alias="schema")
+    mission: Annotated[str, StringConstraints(max_length=MAX_MISSION_LENGTH)]
+    extensions: dict[Annotated[str, StringConstraints(pattern=EXTENSION)], Annotated[str, StringConstraints(pattern=VERSION)]]
+    phases: list[Phase]
+    agents: list[Agent]
+    actions: dict[ToolId, Action]
     budget: Budget
-    approver: str
-    goals: tuple[Goal, ...]
+    approver: Literal["owner"]
+    goals: Annotated[list[Goal], Field(max_length=MAX_GOALS)]
 
 
-def parse_document(document: Any) -> Statute:
-    """The typed statute of a document already parsed from JSON; nothing is returned unless the shape is right."""
-    if not isinstance(document, dict):
+def parse_document(raw: Any) -> Statute:
+    """The typed statute of a document already parsed from JSON; nothing is returned unless the document is valid."""
+    if not isinstance(raw, dict):
         raise _invalid("", "the document must be an object")
-    _check_json_and_size(document)
-    if "schema" in document and not (type(document["schema"]) is int and document["schema"] == SCHEMA):
+    _check_json_and_size(raw)
+    if "schema" in raw and not (type(raw["schema"]) is int and raw["schema"] == SCHEMA):
         raise StatuteError(ErrorCode.UNSUPPORTED_SCHEMA, f"only schema {SCHEMA} is supported", path="schema")
-    root = _object(
-        document, "", ("schema", "mission", "extensions", "phases", "agents", "actions", "budget", "approver", "goals")
-    )
-    return Statute(
-        mission=_string(root["mission"], "mission"),
-        extensions=_extensions(root["extensions"]),
-        phases=tuple(_phase(item, f"phases[{n}]") for n, item in enumerate(_list(root["phases"], "phases"))),
-        agents=tuple(_agent(item, f"agents[{n}]") for n, item in enumerate(_list(root["agents"], "agents"))),
-        actions=tuple(
-            _action(tool_id, item, "actions") for tool_id, item in _mapping(root["actions"], "actions").items()
-        ),
-        budget=_budget(root["budget"]),
-        approver=_string(root["approver"], "approver"),
-        goals=tuple(_goal(item, f"goals[{n}]") for n, item in enumerate(_list(root["goals"], "goals"))),
-    )
+    try:
+        return Statute.model_validate(raw)
+    except ValidationError as error:
+        # The input is not carried over: it may be anything, and a document can hold what must not be logged.
+        first = error.errors(include_input=False, include_url=False)[0]
+        path = _path(first["loc"], raw)
+        if first["type"] in ("union_tag_invalid", "union_tag_not_found"):
+            path = _join(path, first["ctx"]["discriminator"].strip("'"))
+            raise _invalid(path, "is not one of the known kinds") from None
+        raise _invalid(path, first["msg"]) from None
 
 
 def _check_json_and_size(document: dict) -> None:
@@ -159,210 +233,21 @@ def _check_json_and_size(document: dict) -> None:
         raise StatuteError(ErrorCode.DOCUMENT_TOO_LARGE, f"the document must be at most {MAX_DOCUMENT_BYTES} bytes")
 
 
-def _extensions(value: Any) -> dict[str, str]:
-    return {name: _string(version, f"extensions.{name}") for name, version in _mapping(value, "extensions").items()}
+def _path(location: tuple[int | str, ...], document: Any) -> str:
+    """The JSON path of an error: `agents[2].tools.analysis[0]`, with the keys of the document, not of the models.
 
-
-def _phase(value: Any, path: str) -> Phase:
-    item = _object(value, path, ("id", "name", "plan_confirmation"))
-    return Phase(
-        _string(item["id"], f"{path}.id"),
-        _string(item["name"], f"{path}.name"),
-        _boolean(item["plan_confirmation"], f"{path}.plan_confirmation"),
-    )
-
-
-def _agent(value: Any, path: str) -> Agent:
-    item = _object(value, path, ("id", "name", "role", "reports_to", "model", "tools"))
-    reports_to = item["reports_to"]
-    tools = {
-        phase: tuple(
-            _tool_id(tool, f"{path}.tools.{phase}[{n}]")
-            for n, tool in enumerate(_list(tool_ids, f"{path}.tools.{phase}"))
-        )
-        for phase, tool_ids in _mapping(item["tools"], f"{path}.tools").items()
-    }
-    return Agent(
-        _string(item["id"], f"{path}.id"),
-        _string(item["name"], f"{path}.name"),
-        _string(item["role"], f"{path}.role"),
-        None if reports_to is None else _string(reports_to, f"{path}.reports_to"),
-        _string(item["model"], f"{path}.model"),
-        tools,
-    )
-
-
-def _action(tool_id: str, value: Any, parent: str) -> Action:
-    path = f"{parent}.{tool_id}"
-    item = _object(value, path, ("class",), ("caps", "arguments"))
-    caps = tuple(
-        _cap(cap, f"{path}.caps[{n}]") for n, cap in enumerate(_list(item.get("caps", []), f"{path}.caps"))
-    )
-    arguments = tuple(
-        _argument(parameter, rule, f"{path}.arguments.{parameter}")
-        for parameter, rule in _mapping(item.get("arguments", {}), f"{path}.arguments").items()
-    )
-    return Action(_tool_id(tool_id, path), _string(item["class"], f"{path}.class"), caps, arguments)
-
-
-def _cap(value: Any, path: str) -> Cap:
-    item = _object(value, path, ("max", "per"))
-    return Cap(_integer(item["max"], f"{path}.max"), _string(item["per"], f"{path}.per"))
-
-
-def _argument(parameter: str, value: Any, path: str) -> ArgumentRule:
-    item = _object(value, path, ("one_of",))
-    return ArgumentRule(parameter, tuple(_list(item["one_of"], f"{path}.one_of")))
-
-
-def _budget(value: Any) -> Budget:
-    item = _object(value, "budget", ("currency", "monthly", "unknown_cost"))
-    return Budget(
-        _string(item["currency"], "budget.currency"),
-        _monthly(item["monthly"], "budget.monthly"),
-        _string(item["unknown_cost"], "budget.unknown_cost"),
-    )
-
-
-def _monthly(value: Any, path: str) -> Decimal:
-    """NUMERIC(12, 2) would round a third decimal or overflow without saying so, so this is checked here."""
-    amount = _decimal(_number(value, path))
-    if amount.as_tuple().exponent < -MONTHLY_DECIMALS or abs(amount) >= MAX_MONTHLY:
-        raise _invalid(path, f"must have at most {MONTHLY_DECIMALS} decimals and be below {MAX_MONTHLY}")
-    return amount
-
-
-def _goal(value: Any, path: str) -> Goal:
-    item = _object(
-        value,
-        path,
-        ("id", "title", "for", "cadence", "state"),
-        ("description", "deadline", "target", "measure", "responsible"),
-    )
-    responsible = item.get("responsible")
-    return Goal(
-        id=_string(item["id"], f"{path}.id"),
-        title=_string(item["title"], f"{path}.title"),
-        description=_string(item.get("description", ""), f"{path}.description"),
-        deadline=_deadline(item.get("deadline"), f"{path}.deadline"),
-        target=_target(item.get("target"), f"{path}.target"),
-        measure=_measure(item.get("measure"), f"{path}.measure"),
-        responsible=None if responsible is None else _string(responsible, f"{path}.responsible"),
-        audience=_audience(item["for"], f"{path}.for"),
-        cadence=_cadence(item["cadence"], f"{path}.cadence"),
-        state=_string(item["state"], f"{path}.state"),
-    )
-
-
-def _deadline(value: Any, path: str) -> date | None:
-    if value is None:
-        return None
-    text = _string(value, path)
-    try:
-        if DATE.fullmatch(text):
-            return date.fromisoformat(text)
-    except ValueError:
-        pass
-    raise _invalid(path, "must be a real date written YYYY-MM-DD")
-
-
-def _target(value: Any, path: str) -> Target | None:
-    if value is None:
-        return None
-    if not isinstance(value, dict) or len(value) != 1 or not value.keys() <= {"min", "max"}:
-        raise _invalid(path, "must be null or an object with exactly one of min and max")
-    kind, amount = next(iter(value.items()))
-    return Target(kind, _decimal(_number(amount, f"{path}.{kind}")))
-
-
-def _measure(value: Any, path: str) -> Measure | None:
-    if value is None:
-        return None
-    item = _object(value, path, ("phase", "tool"))
-    return Measure(_string(item["phase"], f"{path}.phase"), _tool_id(item["tool"], f"{path}.tool"))
-
-
-def _audience(value: Any, path: str) -> tuple[str, ...] | None:
-    if value == "all":
-        return None
-    if not isinstance(value, list):
-        raise _invalid(path, 'must be "all" or a list of agent ids')
-    return tuple(_string(agent, f"{path}[{n}]") for n, agent in enumerate(value))
-
-
-def _cadence(value: Any, path: str) -> Cadence:
-    every = value.get("every") if isinstance(value, dict) else None
-    if every == "manual":
-        _object(value, path, ("every",))
-        return Cadence("manual", None)
-    if every == "week":
-        item = _object(value, path, ("every", "day"))
-        return Cadence("week", _string(item["day"], f"{path}.day"))
-    raise _invalid(
-        f"{path}.every" if isinstance(value, dict) else path, 'must be "manual" or "week", the second with a day'
-    )
-
-
-def _tool_id(value: Any, path: str) -> ToolId:
-    text = _string(value, path)
-    extension, dot, tool = text.partition(".")
-    if not dot or not extension or not tool:
-        raise _invalid(path, "must be <extension>.<tool>")
-    return ToolId(extension, tool)
-
-
-def _object(value: Any, path: str, required: Sequence[str], optional: Sequence[str] = ()) -> dict:
-    """The object itself, once its keys are exactly the required ones and some of the optional ones."""
-    item = _mapping(value, path)
-    for key in item:
-        if key not in required and key not in optional:
-            raise _invalid(_join(path, key), "is not a known key")
-    for key in required:
-        if key not in item:
-            raise _invalid(_join(path, key), "is required")
-    return item
-
-
-def _mapping(value: Any, path: str) -> dict:
-    if not isinstance(value, dict):
-        raise _invalid(path, "must be an object")
-    return value
-
-
-def _list(value: Any, path: str) -> list:
-    if not isinstance(value, list):
-        raise _invalid(path, "must be a list")
-    return value
-
-
-def _string(value: Any, path: str) -> str:
-    if not isinstance(value, str):
-        raise _invalid(path, "must be a string")
-    return value
-
-
-def _boolean(value: Any, path: str) -> bool:
-    if not isinstance(value, bool):
-        raise _invalid(path, "must be true or false")
-    return value
-
-
-def _integer(value: Any, path: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise _invalid(path, "must be an integer")
-    return value
-
-
-def _number(value: Any, path: str) -> int | float:
-    """A finite float: the document was already checked to hold only JSON values, which have no NaN or infinity."""
-    if not isinstance(value, int | float) or isinstance(value, bool):
-        raise _invalid(path, "must be a number")
-    return value
-
-
-def _decimal(value: int | float) -> Decimal:
-    """Exact: a float is taken by the digits it prints, not by its binary expansion."""
-    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+    A union adds to the location the name of the branch that failed, which is not in the document; walking the
+    document alongside tells it from a key, and the missing key of the last step stays.
+    """
+    path, node = "", document
+    for step, part in enumerate(location):
+        if isinstance(part, int):
+            path, node = f"{path}[{part}]", node[part]
+        elif isinstance(node, dict) and part in node:
+            path, node = _join(path, part), node[part]
+        elif step == len(location) - 1 and part != "[key]":
+            path = _join(path, part)
+    return path
 
 
 def _join(path: str, key: str) -> str:

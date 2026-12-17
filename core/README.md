@@ -24,3 +24,10 @@ regenerate it on purpose after changing the API:
 ```
 docker compose -f core/compose.test.yml run --rm --build --no-deps -T tests kompany openapi > core/openapi.json
 ```
+
+Every request body is read by strict models (no unknown fields, no type coercion), and those models are what the
+contract shows, so a client can generate its types from it. The database keeps the same limits as the last guarantee;
+a test checks that the two accept and refuse the same values.
+
+`/api/v1` becomes stable with the first release. Until then a published route may still be corrected; after it, the
+contract only grows within a major version.

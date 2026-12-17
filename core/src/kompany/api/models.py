@@ -10,7 +10,7 @@ MAX_LOGIN_PASSWORD_LENGTH = 1024
 
 
 class Request(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 class ErrorBody(BaseModel):
