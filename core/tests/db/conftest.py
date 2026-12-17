@@ -1,14 +1,19 @@
 import os
 from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 import pytest
+from support import NOW
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, insert, text
 
 from kompany.api import create_app
 from kompany.api.deps import current_time
+from kompany.catalog import ToolDeclaration, register_version
 from kompany.config import ApiSettings
+from kompany.org import create_organization
 from kompany.storage.migrate import upgrade
+from kompany.storage.tables import account
 
 
 @pytest.fixture(scope="session")
@@ -68,3 +73,42 @@ def app(engine, clock):
 def client(app):
     # https, because the session cookie is Secure and the client would not send it back over http.
     return TestClient(app, base_url="https://testserver")
+
+
+def tool(name: str, *parameters: str) -> ToolDeclaration:
+    return ToolDeclaration(name, "", {"type": "object", "properties": {parameter: {} for parameter in parameters}})
+
+
+@pytest.fixture
+def catalog(engine):
+    with engine.begin() as connection:
+        register_version(
+            connection,
+            "github",
+            "1.2.0",
+            [
+                tool("get_issue", "repository", "number"),
+                tool("count_open_issues", "repository"),
+                tool("create_pull_request", "repository", "title"),
+            ],
+            NOW,
+        )
+        register_version(connection, "files", "1.0.0", [tool("read", "path"), tool("write", "path")], NOW)
+
+
+@pytest.fixture
+def owner(engine) -> UUID:
+    owner_id = uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            insert(account).values(
+                id=owner_id, name="Owner", email="owner@example.com", password_hash="x", role="owner", created_at=NOW
+            )
+        )
+    return owner_id
+
+
+@pytest.fixture
+def org(engine, catalog) -> UUID:
+    with engine.begin() as connection:
+        return create_organization(connection, "Acme", NOW)

@@ -1,12 +1,19 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+
+from kompany.org import Statute
 
 # Bounds that protect the hashing and the storage from oversized input; the access layer owns the real rules.
 MAX_EMAIL_LENGTH = 320
 MAX_LOGIN_PASSWORD_LENGTH = 1024
+# The same limits as the database: the name of an organization and the reason of a version.
+MAX_ORGANIZATION_NAME_LENGTH = 120
+MAX_REASON_LENGTH = 1000
+# Postgres cannot store a NUL in text.
+NO_NUL = r"^[^\x00]*$"
 
 
 class Request(BaseModel):
@@ -14,8 +21,12 @@ class Request(BaseModel):
 
 
 class ErrorBody(BaseModel):
+    """`path` locates a refusal in a statute document and `constraint` is the database's name for what it refused."""
+
     code: str
     message: str
+    path: str | None = None
+    constraint: str | None = None
 
 
 class ErrorResponse(BaseModel):
@@ -51,3 +62,86 @@ class SessionOut(BaseModel):
     expires_at: datetime
     # Present only for the bearer transport: a cookie session never shows its token to the page.
     token: str | None = Field(default=None, repr=False)
+
+
+class CreateOrganizationRequest(Request):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=MAX_ORGANIZATION_NAME_LENGTH, pattern=NO_NUL)]
+
+
+class Organization(BaseModel):
+    """`statute_version` is the version in force, null while the organization has no statute."""
+
+    id: UUID
+    name: str
+    created_at: datetime
+    statute_version: int | None
+
+
+class OrganizationPage(BaseModel):
+    """`next` is the `after` of the following page, null on the last one."""
+
+    items: list[Organization]
+    next: UUID | None
+
+
+class StatuteVersion(BaseModel):
+    """An approved version: who approved which proposal and when, and the statute as it was approved."""
+
+    version: int
+    proposal_number: int
+    document_hash: str
+    reason: str
+    approved_by: UUID
+    approved_at: datetime
+    document: Statute
+
+
+class VersionSummary(BaseModel):
+    version: int
+    proposal_number: int
+    document_hash: str
+    reason: str
+    approved_by: UUID
+    approved_at: datetime
+
+
+class VersionPage(BaseModel):
+    """`next` is the `before` of the following page, null on the last one."""
+
+    items: list[VersionSummary]
+    next: int | None
+
+
+class ChangesRequest(Request):
+    document: Statute
+
+
+class Change(BaseModel):
+    """One difference between the statute in force and a document, with `widens` true when it gives more freedom.
+
+    `path` names a field by the document's names joined with `.`, and an element of a collection by its id or key in
+    brackets: `budget.monthly`, `extensions[github]`, `agents[dev].tools[delivery]`,
+    `actions[github.create_pull_request].caps[day]` (the value of a cap is its maximum). An element that appears or
+    disappears is one change at its own path, with the whole element as value.
+    """
+
+    path: str
+    kind: Literal["added", "removed", "changed"]
+    before: JsonValue
+    after: JsonValue
+    widens: bool
+
+
+class Changes(BaseModel):
+    """`base_version` is the version in force the changes are against, null while there is no statute."""
+
+    base_version: int | None
+    changes: list[Change]
+
+
+class SaveStatuteRequest(Request):
+    """`base_version` is the version in force the document was written from, null when there was none."""
+
+    document: Statute
+    base_version: Annotated[int, Field(ge=1)] | None
+    reason: Annotated[str, StringConstraints(max_length=MAX_REASON_LENGTH, pattern=NO_NUL)]

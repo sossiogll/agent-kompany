@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import Engine
 
+from kompany.api.body_limit import LimitRequestBody
 from kompany.api.errors import HOST_NOT_ALLOWED, error_response, install_error_handlers
 from kompany.api.routes import router
 from kompany.config import ApiSettings
@@ -16,6 +17,7 @@ def _application(allowed_hosts: tuple[str, ...], engine: Engine | None) -> FastA
     app.state.engine = engine
     install_error_handlers(app)
     app.include_router(router)
+    app.add_middleware(LimitRequestBody)
 
     @app.middleware("http")
     async def only_allowed_hosts(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

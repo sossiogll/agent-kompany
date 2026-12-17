@@ -30,15 +30,312 @@
         "title": "AccountOut",
         "type": "object"
       },
+      "Action": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ArgumentRule"
+            },
+            "default": {},
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "caps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Cap"
+            },
+            "title": "Caps",
+            "type": "array"
+          },
+          "class": {
+            "enum": [
+              "free",
+              "approval",
+              "forbidden"
+            ],
+            "title": "Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class"
+        ],
+        "title": "Action",
+        "type": "object"
+      },
+      "Agent": {
+        "additionalProperties": false,
+        "description": "`tools` maps a phase id to the tools the agent has in that phase.",
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "pattern": "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$",
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "reports_to": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{0,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reports To"
+          },
+          "role": {
+            "maxLength": 4000,
+            "title": "Role",
+            "type": "string"
+          },
+          "tools": {
+            "patternProperties": {
+              "^[a-z][a-z0-9-]{0,30}$": {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9-]{0,62}\\.[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "title": "Tools",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "reports_to",
+          "model",
+          "tools"
+        ],
+        "title": "Agent",
+        "type": "object"
+      },
+      "ArgumentRule": {
+        "additionalProperties": false,
+        "properties": {
+          "one_of": {
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "One Of",
+            "type": "array"
+          }
+        },
+        "required": [
+          "one_of"
+        ],
+        "title": "ArgumentRule",
+        "type": "object"
+      },
+      "Budget": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "monthly": {
+            "exclusiveMaximum": 10000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Monthly",
+            "type": "number"
+          },
+          "unknown_cost": {
+            "enum": [
+              "stop",
+              "approval"
+            ],
+            "title": "Unknown Cost",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "monthly",
+          "unknown_cost"
+        ],
+        "title": "Budget",
+        "type": "object"
+      },
+      "Cap": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Max",
+            "type": "integer"
+          },
+          "per": {
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Per",
+            "type": "string"
+          }
+        },
+        "required": [
+          "max",
+          "per"
+        ],
+        "title": "Cap",
+        "type": "object"
+      },
+      "Change": {
+        "description": "One difference between the statute in force and a document, with `widens` true when it gives more freedom.\n\n`path` names a field by the document's names joined with `.`, and an element of a collection by its id or key in\nbrackets: `budget.monthly`, `extensions[github]`, `agents[dev].tools[delivery]`,\n`actions[github.create_pull_request].caps[day]` (the value of a cap is its maximum). An element that appears or\ndisappears is one change at its own path, with the whole element as value.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "before": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "widens": {
+            "title": "Widens",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "before",
+          "after",
+          "widens"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
+      "Changes": {
+        "description": "`base_version` is the version in force the changes are against, null while there is no statute.",
+        "properties": {
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_version",
+          "changes"
+        ],
+        "title": "Changes",
+        "type": "object"
+      },
+      "ChangesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Statute"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "title": "ChangesRequest",
+        "type": "object"
+      },
+      "CreateOrganizationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateOrganizationRequest",
+        "type": "object"
+      },
       "ErrorBody": {
+        "description": "`path` locates a refusal in a statute document and `constraint` is the database's name for what it refused.",
         "properties": {
           "code": {
             "title": "Code",
             "type": "string"
           },
+          "constraint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constraint"
+          },
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
           }
         },
         "required": [
@@ -60,6 +357,125 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "Goal": {
+        "additionalProperties": false,
+        "properties": {
+          "cadence": {
+            "discriminator": {
+              "mapping": {
+                "manual": "#/components/schemas/ManualCadence",
+                "week": "#/components/schemas/WeeklyCadence"
+              },
+              "propertyName": "every"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ManualCadence"
+              },
+              {
+                "$ref": "#/components/schemas/WeeklyCadence"
+              }
+            ],
+            "title": "Cadence"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          },
+          "for": {
+            "anyOf": [
+              {
+                "const": "all",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9-]{0,30}$",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "For"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Measure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{0,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsible"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "paused",
+              "reached"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "for",
+          "cadence",
+          "state"
+        ],
+        "title": "Goal",
+        "type": "object"
+      },
+      "JsonValue": {},
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -88,6 +504,171 @@
           "transport"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "ManualCadence": {
+        "additionalProperties": false,
+        "properties": {
+          "every": {
+            "const": "manual",
+            "title": "Every",
+            "type": "string"
+          }
+        },
+        "required": [
+          "every"
+        ],
+        "title": "ManualCadence",
+        "type": "object"
+      },
+      "Measure": {
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "title": "Phase",
+            "type": "string"
+          },
+          "tool": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}\\.[A-Za-z0-9_-]{1,64}$",
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "tool"
+        ],
+        "title": "Measure",
+        "type": "object"
+      },
+      "Organization": {
+        "description": "`statute_version` is the version in force, null while the organization has no statute.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "statute_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statute Version"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "statute_version"
+        ],
+        "title": "Organization",
+        "type": "object"
+      },
+      "OrganizationPage": {
+        "description": "`next` is the `after` of the following page, null on the last one.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Organization"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "title": "OrganizationPage",
+        "type": "object"
+      },
+      "Phase": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "plan_confirmation": {
+            "title": "Plan Confirmation",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "plan_confirmation"
+        ],
+        "title": "Phase",
+        "type": "object"
+      },
+      "SaveStatuteRequest": {
+        "additionalProperties": false,
+        "description": "`base_version` is the version in force the document was written from, null when there was none.",
+        "properties": {
+          "base_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Statute"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "pattern": "^[^\\x00]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "base_version",
+          "reason"
+        ],
+        "title": "SaveStatuteRequest",
         "type": "object"
       },
       "SessionOut": {
@@ -160,6 +741,256 @@
         ],
         "title": "SetupState",
         "type": "object"
+      },
+      "Statute": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "patternProperties": {
+              "^[a-z][a-z0-9-]{0,62}\\.[A-Za-z0-9_-]{1,64}$": {
+                "$ref": "#/components/schemas/Action"
+              }
+            },
+            "title": "Actions",
+            "type": "object"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "approver": {
+            "const": "owner",
+            "title": "Approver",
+            "type": "string"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "extensions": {
+            "patternProperties": {
+              "^[a-z][a-z0-9-]{0,62}$": {
+                "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$",
+                "type": "string"
+              }
+            },
+            "title": "Extensions",
+            "type": "object"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/Goal"
+            },
+            "maxItems": 12,
+            "title": "Goals",
+            "type": "array"
+          },
+          "mission": {
+            "maxLength": 4000,
+            "title": "Mission",
+            "type": "string"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/Phase"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "schema": {
+            "const": 1,
+            "title": "Schema",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema",
+          "mission",
+          "extensions",
+          "phases",
+          "agents",
+          "actions",
+          "budget",
+          "approver",
+          "goals"
+        ],
+        "title": "Statute",
+        "type": "object"
+      },
+      "StatuteVersion": {
+        "description": "An approved version: who approved which proposal and when, and the statute as it was approved.",
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approved_by": {
+            "format": "uuid",
+            "title": "Approved By",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Statute"
+          },
+          "document_hash": {
+            "title": "Document Hash",
+            "type": "string"
+          },
+          "proposal_number": {
+            "title": "Proposal Number",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "proposal_number",
+          "document_hash",
+          "reason",
+          "approved_by",
+          "approved_at",
+          "document"
+        ],
+        "title": "StatuteVersion",
+        "type": "object"
+      },
+      "Target": {
+        "additionalProperties": false,
+        "description": "Exactly one of `min` and `max`, written as a number.",
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "title": "Target",
+        "type": "object"
+      },
+      "VersionPage": {
+        "description": "`next` is the `before` of the following page, null on the last one.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "title": "VersionPage",
+        "type": "object"
+      },
+      "VersionSummary": {
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approved_by": {
+            "format": "uuid",
+            "title": "Approved By",
+            "type": "string"
+          },
+          "document_hash": {
+            "title": "Document Hash",
+            "type": "string"
+          },
+          "proposal_number": {
+            "title": "Proposal Number",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "proposal_number",
+          "document_hash",
+          "reason",
+          "approved_by",
+          "approved_at"
+        ],
+        "title": "VersionSummary",
+        "type": "object"
+      },
+      "WeeklyCadence": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "every": {
+            "const": "week",
+            "title": "Every",
+            "type": "string"
+          }
+        },
+        "required": [
+          "every",
+          "day"
+        ],
+        "title": "WeeklyCadence",
+        "type": "object"
       }
     }
   },
@@ -195,6 +1026,677 @@
           }
         },
         "summary": "Get Me"
+      }
+    },
+    "/api/v1/organizations": {
+      "get": {
+        "operationId": "list_organizations_api_v1_organizations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "List Organizations"
+      },
+      "post": {
+        "operationId": "create_organization_api_v1_organizations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrganizationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Create Organization"
+      }
+    },
+    "/api/v1/organizations/{organization_id}": {
+      "get": {
+        "operationId": "get_organization_api_v1_organizations__organization_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get Organization"
+      }
+    },
+    "/api/v1/organizations/{organization_id}/statute": {
+      "get": {
+        "operationId": "get_statute_api_v1_organizations__organization_id__statute_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatuteVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get Statute"
+      },
+      "put": {
+        "operationId": "save_statute_api_v1_organizations__organization_id__statute_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStatuteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatuteVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Save Statute"
+      }
+    },
+    "/api/v1/organizations/{organization_id}/statute/changes": {
+      "post": {
+        "operationId": "get_statute_changes_api_v1_organizations__organization_id__statute_changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get Statute Changes"
+      }
+    },
+    "/api/v1/organizations/{organization_id}/statute/versions": {
+      "get": {
+        "operationId": "list_statute_versions_api_v1_organizations__organization_id__statute_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "List Statute Versions"
+      }
+    },
+    "/api/v1/organizations/{organization_id}/statute/versions/{version}": {
+      "get": {
+        "operationId": "get_statute_version_api_v1_organizations__organization_id__statute_versions__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatuteVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Get Statute Version"
       }
     },
     "/api/v1/sessions": {

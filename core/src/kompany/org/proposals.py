@@ -1,4 +1,3 @@
-import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -7,12 +6,12 @@ from uuid import UUID
 from sqlalchemy import Connection, func, insert, select, text
 
 from kompany import ledger
-from kompany.ledger.chain import canonical_json
+from kompany.org.changes import Change, changes
 from kompany.org.document import Statute, parse_document
 from kompany.org.errors import statute_errors
 from kompany.org.organization import lock_organization, require_aware
-from kompany.org.statute import read_statute, write_statute
-from kompany.storage.tables import policy, policy_version
+from kompany.org.statute import document_hash, read_statute, version_in_force, write_statute
+from kompany.storage.tables import policy_version
 
 PROPOSED_KIND = "org.policy_proposed"
 
@@ -35,11 +34,9 @@ def propose(
     # The lock serializes the proposals of one organization, and the approvals that will follow them.
     lock_organization(connection, organization_id)
     statute = parse_document(document)
-    base_version = connection.execute(
-        select(policy.c.version).where(policy.c.organization_id == organization_id)
-    ).scalar_one_or_none()
-    canonical = _canonical_if_valid(connection, organization_id, statute, (base_version or 0) + 1)
-    document_hash = hashlib.sha256(canonical_json(canonical).encode()).hexdigest()
+    base_version = version_in_force(connection, organization_id)
+    canonical = canonical_if_valid(connection, organization_id, statute, (base_version or 0) + 1)
+    proposed_hash = document_hash(canonical)
     last = connection.execute(
         select(func.max(policy_version.c.number)).where(policy_version.c.organization_id == organization_id)
     ).scalar_one()
@@ -51,7 +48,7 @@ def propose(
                 number=number,
                 base_version=base_version,
                 document=canonical,
-                document_hash=document_hash,
+                document_hash=proposed_hash,
                 proposed_by=proposed_by,
                 reason=reason,
                 proposed_at=now,
@@ -60,12 +57,29 @@ def propose(
     ledger.append(
         connection,
         PROPOSED_KIND,
-        {"organization_id": str(organization_id), "number": number, "document_hash": document_hash},
+        {"organization_id": str(organization_id), "number": number, "document_hash": proposed_hash},
     )
-    return Proposal(number, base_version, document_hash, canonical)
+    return Proposal(number, base_version, proposed_hash, canonical)
 
 
-def _canonical_if_valid(
+@dataclass(frozen=True)
+class Preview:
+    """What saving a document would change, against the statute in force at `base_version`."""
+
+    base_version: int | None
+    changes: list[Change]
+
+
+def preview(connection: Connection, organization_id: UUID, document: Any) -> Preview:
+    """Validate a document as `propose` would and say what it changes; nothing is written and nothing is recorded."""
+    lock_organization(connection, organization_id)
+    statute = parse_document(document)
+    base_version = version_in_force(connection, organization_id)
+    canonical = canonical_if_valid(connection, organization_id, statute, (base_version or 0) + 1)
+    return Preview(base_version, changes(read_statute(connection, organization_id), canonical))
+
+
+def canonical_if_valid(
     connection: Connection, organization_id: UUID, statute: Statute, version: int
 ) -> dict[str, Any]:
     """Apply the statute to the tables and read it back, then undo it all: the database is the only validator.

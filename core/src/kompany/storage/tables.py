@@ -421,3 +421,22 @@ policy_version = Table(
     CheckConstraint("char_length(document_hash) = 64"),
     CheckConstraint("char_length(reason) <= 1000"),
 )
+
+# Mirrors the migration; the trigger that makes an approval immutable lives there.
+policy_approval = Table(
+    "policy_approval",
+    metadata,
+    Column("organization_id", Uuid, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("proposal_number", Integer, nullable=False),
+    Column("approved_by", Uuid, ForeignKey(account.c.id), nullable=False),
+    Column("approved_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("organization_id", "version"),
+    UniqueConstraint("organization_id", "proposal_number"),
+    ForeignKeyConstraint(
+        ["organization_id", "proposal_number"],
+        [policy_version.c.organization_id, policy_version.c.number],
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("version >= 1"),
+)

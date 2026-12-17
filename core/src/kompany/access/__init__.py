@@ -1,4 +1,4 @@
-from kompany.access.account import Account
+from kompany.access.account import Account, require_owner
 from kompany.access.errors import AccessError, ErrorCode, LoginLocked
 from kompany.access.owner import create_owner, issue_setup_code, owner_exists
 from kompany.access.sessions import (
@@ -28,4 +28,5 @@ __all__ = [
     "log_out",
     "log_out_everywhere",
     "owner_exists",
+    "require_owner",
 ]

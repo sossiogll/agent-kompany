@@ -6,6 +6,7 @@ database is asked; the tests keep the two sides in agreement. The database stays
 what needs the other rows (references, uniqueness, the org chart).
 """
 import re
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -23,6 +24,7 @@ from pydantic import (
     WrapValidator,
     model_validator,
 )
+from pydantic_core import ErrorDetails, PydanticCustomError
 
 from kompany.ledger.chain import canonical_json
 from kompany.org.errors import ErrorCode, StatuteError
@@ -66,11 +68,22 @@ def _decimal(value: Any) -> Any:
     return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
 
 
-Number = Annotated[Decimal, BeforeValidator(_decimal), WithJsonSchema({"type": "number"})]
+def canonical_number(value: Decimal) -> int | float:
+    """The canonical form of a number, as the statute reads it back: a whole number is an int, any other a float."""
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+Number = Annotated[
+    Decimal,
+    BeforeValidator(_decimal),
+    PlainSerializer(canonical_number, return_type=int | float),
+    WithJsonSchema({"type": "number"}),
+]
 Monthly = Annotated[
     Decimal,
     Field(gt=0, lt=MAX_MONTHLY, decimal_places=MONTHLY_DECIMALS),
     BeforeValidator(_decimal),
+    PlainSerializer(canonical_number, return_type=int | float),
     WithJsonSchema({"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": int(MAX_MONTHLY)}),
 ]
 
@@ -134,8 +147,8 @@ class Budget(Part):
 class Target(Part):
     """Exactly one of `min` and `max`, written as a number."""
 
-    min: Number | None = None
-    max: Number | None = None
+    min: Number | None = Field(default=None, exclude_if=lambda value: value is None)
+    max: Number | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def _exactly_one(self) -> "Target":
@@ -202,35 +215,58 @@ class Statute(Part):
     approver: Literal["owner"]
     goals: Annotated[list[Goal], Field(max_length=MAX_GOALS)]
 
+    # What is checked before the fields: an object of JSON values only, without NUL, of bounded size, of a known schema.
+    # Each failure has its own error type, which `statute_error` maps to a code; they come first because a document
+    # that is not even readable must not be described field by field.
+    @model_validator(mode="before")
+    @classmethod
+    def _readable(cls, raw: Any) -> Any:
+        if isinstance(raw, Statute):
+            return raw
+        if not isinstance(raw, dict):
+            raise PydanticCustomError("statute_not_object", "the document must be an object")
+        try:
+            size = len(canonical_json(raw).encode())
+        except (TypeError, ValueError, RecursionError):
+            raise PydanticCustomError("statute_not_json", "the document must contain only JSON values") from None
+        if contains_nul(raw):
+            raise PydanticCustomError("statute_nul", "the document must not contain NUL characters")
+        if size > MAX_DOCUMENT_BYTES:
+            raise PydanticCustomError("statute_too_large", f"the document must be at most {MAX_DOCUMENT_BYTES} bytes")
+        if "schema" in raw and not (type(raw["schema"]) is int and raw["schema"] == SCHEMA):
+            raise PydanticCustomError("statute_schema", f"only schema {SCHEMA} is supported")
+        return raw
+
+
+# The failures of `Statute._readable`: the code of each and where in the document it is.
+READABILITY_ERRORS = {
+    "statute_not_object": (ErrorCode.INVALID_DOCUMENT, ""),
+    "statute_not_json": (ErrorCode.INVALID_DOCUMENT, ""),
+    "statute_nul": (ErrorCode.INVALID_DOCUMENT, ""),
+    "statute_too_large": (ErrorCode.DOCUMENT_TOO_LARGE, None),
+    "statute_schema": (ErrorCode.UNSUPPORTED_SCHEMA, "schema"),
+}
+
 
 def parse_document(raw: Any) -> Statute:
     """The typed statute of a document already parsed from JSON; nothing is returned unless the document is valid."""
-    if not isinstance(raw, dict):
-        raise _invalid("", "the document must be an object")
-    _check_json_and_size(raw)
-    if "schema" in raw and not (type(raw["schema"]) is int and raw["schema"] == SCHEMA):
-        raise StatuteError(ErrorCode.UNSUPPORTED_SCHEMA, f"only schema {SCHEMA} is supported", path="schema")
     try:
         return Statute.model_validate(raw)
     except ValidationError as error:
         # The input is not carried over: it may be anything, and a document can hold what must not be logged.
-        first = error.errors(include_input=False, include_url=False)[0]
-        path = _path(first["loc"], raw)
-        if first["type"] in ("union_tag_invalid", "union_tag_not_found"):
-            path = _join(path, first["ctx"]["discriminator"].strip("'"))
-            raise _invalid(path, "is not one of the known kinds") from None
-        raise _invalid(path, first["msg"]) from None
+        raise statute_error(error.errors(include_input=False, include_url=False), raw) from None
 
 
-def _check_json_and_size(document: dict) -> None:
-    try:
-        size = len(canonical_json(document).encode())
-    except (TypeError, ValueError, RecursionError):
-        raise _invalid("", "the document must contain only JSON values") from None
-    if contains_nul(document):
-        raise _invalid("", "the document must not contain NUL characters")
-    if size > MAX_DOCUMENT_BYTES:
-        raise StatuteError(ErrorCode.DOCUMENT_TOO_LARGE, f"the document must be at most {MAX_DOCUMENT_BYTES} bytes")
+def statute_error(errors: Sequence[ErrorDetails], document: Any) -> StatuteError:
+    """The typed failure for the first of the errors of validating `document`, whose locations start at the document."""
+    first = errors[0]
+    if first["type"] in READABILITY_ERRORS:
+        code, path = READABILITY_ERRORS[first["type"]]
+        return StatuteError(code, first["msg"], path=path)
+    path = _path(first["loc"], document)
+    if first["type"] in ("union_tag_invalid", "union_tag_not_found"):
+        return _invalid(_join(path, first["ctx"]["discriminator"].strip("'")), "is not one of the known kinds")
+    return _invalid(path, first["msg"])
 
 
 def _path(location: tuple[int | str, ...], document: Any) -> str:

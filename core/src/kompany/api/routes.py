@@ -1,16 +1,23 @@
 from datetime import datetime
+from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import Connection
 
-from kompany import access
+from kompany import access, org
 from kompany.access import SESSION_LIFETIME
-from kompany.api.deps import COOKIE_PATH, SESSION_COOKIE, Authenticated, authenticated, current_time, transaction
+from kompany.api import models
+from kompany.api.deps import COOKIE_PATH, SESSION_COOKIE, Authenticated, authenticated, current_time, owner, transaction
 from kompany.api.models import AccountOut, ErrorResponse, LoginRequest, SessionOut, SetupRequest, SetupState
 
 router = APIRouter(prefix="/api/v1")
 
 ERRORS = {"model": ErrorResponse}
+OWNER_ERRORS = {401: ERRORS, 403: ERRORS}
+
+DEFAULT_PAGE = 50
+MAX_PAGE = 100
 
 
 def _account_out(account: access.Account) -> AccountOut:
@@ -85,3 +92,141 @@ def log_out_everywhere(
     caller: Authenticated = Depends(authenticated), connection: Connection = Depends(transaction)
 ) -> None:
     access.log_out_everywhere(connection, caller.account.id)
+
+
+def _organization(found: org.Organization) -> models.Organization:
+    return models.Organization(
+        id=found.id, name=found.name, created_at=found.created_at, statute_version=found.statute_version
+    )
+
+
+def _statute_version(approval: org.Approval) -> dict[str, Any]:
+    """A dict, for the response model to read: the snapshot is the stored document, validated as the contract says."""
+    return {
+        "version": approval.version,
+        "proposal_number": approval.proposal_number,
+        "document_hash": approval.document_hash,
+        "reason": approval.reason,
+        "approved_by": approval.approved_by,
+        "approved_at": approval.approved_at,
+        "document": approval.document,
+    }
+
+
+@router.post(
+    "/organizations",
+    status_code=201,
+    response_model=models.Organization,
+    responses={**OWNER_ERRORS, 413: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def create_organization(
+    body: models.CreateOrganizationRequest,
+    connection: Connection = Depends(transaction),
+    now: datetime = Depends(current_time),
+) -> models.Organization:
+    return _organization(org.get_organization(connection, org.create_organization(connection, body.name, now)))
+
+
+@router.get(
+    "/organizations",
+    response_model=models.OrganizationPage,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def list_organizations(
+    after: UUID | None = None,
+    limit: int = Query(DEFAULT_PAGE, ge=1, le=MAX_PAGE),
+    connection: Connection = Depends(transaction),
+) -> models.OrganizationPage:
+    # One more than asked tells whether another page follows.
+    found = org.list_organizations(connection, after, limit + 1)
+    page = found[:limit]
+    return models.OrganizationPage(
+        items=[_organization(item) for item in page], next=page[-1].id if len(found) > limit else None
+    )
+
+
+@router.get(
+    "/organizations/{organization_id}",
+    response_model=models.Organization,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_organization(organization_id: UUID, connection: Connection = Depends(transaction)) -> models.Organization:
+    return _organization(org.get_organization(connection, organization_id))
+
+
+@router.get(
+    "/organizations/{organization_id}/statute",
+    response_model=models.StatuteVersion,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_statute(organization_id: UUID, connection: Connection = Depends(transaction)) -> dict[str, Any]:
+    return _statute_version(org.statute_in_force(connection, organization_id))
+
+
+@router.post(
+    "/organizations/{organization_id}/statute/changes",
+    response_model=models.Changes,
+    responses={**OWNER_ERRORS, 404: ERRORS, 413: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_statute_changes(
+    organization_id: UUID, body: models.ChangesRequest, connection: Connection = Depends(transaction)
+) -> models.Changes:
+    preview = org.preview(connection, organization_id, body.document)
+    return models.Changes(
+        base_version=preview.base_version,
+        changes=[models.Change(**vars(change)) for change in preview.changes],
+    )
+
+
+@router.put(
+    "/organizations/{organization_id}/statute",
+    response_model=models.StatuteVersion,
+    responses={**OWNER_ERRORS, 404: ERRORS, 409: ERRORS, 413: ERRORS, 422: ERRORS, 500: ERRORS},
+)
+def save_statute(
+    organization_id: UUID,
+    body: models.SaveStatuteRequest,
+    account: access.Account = Depends(owner),
+    connection: Connection = Depends(transaction),
+    now: datetime = Depends(current_time),
+) -> dict[str, Any]:
+    return _statute_version(
+        org.save_statute(connection, organization_id, body.document, body.base_version, account.id, body.reason, now)
+    )
+
+
+@router.get(
+    "/organizations/{organization_id}/statute/versions",
+    response_model=models.VersionPage,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def list_statute_versions(
+    organization_id: UUID,
+    before: int | None = Query(None, ge=1),
+    limit: int = Query(DEFAULT_PAGE, ge=1, le=MAX_PAGE),
+    connection: Connection = Depends(transaction),
+) -> models.VersionPage:
+    found = org.approved_versions(connection, organization_id, before, limit + 1)
+    page = found[:limit]
+    return models.VersionPage(
+        items=[models.VersionSummary(**vars(item)) for item in page],
+        next=page[-1].version if len(found) > limit else None,
+    )
+
+
+@router.get(
+    "/organizations/{organization_id}/statute/versions/{version}",
+    response_model=models.StatuteVersion,
+    responses={**OWNER_ERRORS, 404: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_statute_version(
+    organization_id: UUID, version: int, connection: Connection = Depends(transaction)
+) -> dict[str, Any]:
+    return _statute_version(org.approved_version(connection, organization_id, version))

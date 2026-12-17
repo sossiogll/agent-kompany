@@ -1,16 +1,14 @@
 import copy
-import hashlib
-import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import datetime
 from threading import Barrier
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
-from sqlalchemy import insert, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from support import NOW, agent, canonical_adr, document_hash, events, goal, minimal_with, reorder_document, rich, rows
 
-from kompany.catalog import ToolDeclaration, register_version
 from kompany.ledger import Valid, verify
 from kompany.ledger.chain import canonical_json
 from kompany.org import (
@@ -23,50 +21,8 @@ from kompany.org import (
     read_statute,
     write_statute,
 )
-from kompany.storage.tables import account
 
 pytestmark = pytest.mark.db
-
-NOW = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
-
-
-def tool(name: str, *parameters: str) -> ToolDeclaration:
-    return ToolDeclaration(name, "", {"type": "object", "properties": {parameter: {} for parameter in parameters}})
-
-
-@pytest.fixture
-def catalog(engine):
-    with engine.begin() as connection:
-        register_version(
-            connection,
-            "github",
-            "1.2.0",
-            [
-                tool("get_issue", "repository", "number"),
-                tool("count_open_issues", "repository"),
-                tool("create_pull_request", "repository", "title"),
-            ],
-            NOW,
-        )
-        register_version(connection, "files", "1.0.0", [tool("read", "path"), tool("write", "path")], NOW)
-
-
-@pytest.fixture
-def owner(engine) -> UUID:
-    owner_id = uuid4()
-    with engine.begin() as connection:
-        connection.execute(
-            insert(account).values(
-                id=owner_id, name="Owner", email="owner@example.com", password_hash="x", role="owner", created_at=NOW
-            )
-        )
-    return owner_id
-
-
-@pytest.fixture
-def org(engine, catalog) -> UUID:
-    with engine.begin() as connection:
-        return create_organization(connection, "Acme", NOW)
 
 
 def propose_in(engine, org, owner, document, reason="a reason") -> Proposal:
@@ -87,103 +43,6 @@ def stored_statute(engine, org, document) -> dict:
         write_statute(connection, org, parse_document(document), 1)
     with engine.connect() as connection:
         return read_statute(connection, org)
-
-
-def rows(engine, sql: str) -> list:
-    with engine.connect() as connection:
-        return [tuple(row) for row in connection.execute(text(sql))]
-
-
-def events(engine) -> list[tuple[str, dict]]:
-    return [(kind, json.loads(data)) for kind, data in rows(engine, "SELECT kind, data FROM kompany.event ORDER BY seq")]
-
-
-def document_hash(document: dict) -> str:
-    return hashlib.sha256(canonical_json(document).encode()).hexdigest()
-
-
-def canonical_adr(adr_example: dict) -> dict:
-    expected = copy.deepcopy(adr_example)
-    for agent in expected["agents"]:
-        agent["tools"] = {phase: sorted(tools) for phase, tools in agent["tools"].items()}
-    for action in expected["actions"].values():
-        action.setdefault("caps", [])
-        action.setdefault("arguments", {})
-    expected["goals"][0].update({"description": "", "deadline": None})
-    return expected
-
-
-def rich() -> dict:
-    return {
-        "schema": 1,
-        "mission": "Keep the files tidy",
-        "extensions": {"github": "1.2.0", "files": "1.0.0"},
-        "phases": [
-            {"id": "plan", "name": "Plan", "plan_confirmation": True},
-            {"id": "build", "name": "Build", "plan_confirmation": False},
-            {"id": "ship", "name": "Ship", "plan_confirmation": False},
-        ],
-        "agents": [
-            {"id": "worker", "name": "Worker", "role": "", "reports_to": "lead", "model": "m1", "tools": {}},
-            {
-                "id": "boss", "name": "Boss", "role": "Decides", "reports_to": None, "model": "m1",
-                "tools": {"build": ["github.get_issue", "files.read"], "plan": ["files.read"]},
-            },
-            {"id": "scout", "name": "Scout", "role": "", "reports_to": "lead", "model": "m2", "tools": {"ship": []}},
-            {
-                "id": "lead", "name": "Lead", "role": "", "reports_to": "boss", "model": "m1",
-                "tools": {"plan": ["files.write", "files.read", "github.create_pull_request"]},
-            },
-        ],
-        "actions": {
-            "github.get_issue": {
-                "class": "free",
-                "arguments": {"repository": {"one_of": ["b", "a", 2.0, 1.5, None, True, {"y": [1, 2.0], "x": 0}]}},
-            },
-            "github.create_pull_request": {
-                "class": "approval",
-                "caps": [{"max": 2, "per": "month"}, {"max": 5, "per": "hour"}, {"max": 3, "per": "day"}],
-                "arguments": {"title": {"one_of": ["x"]}, "repository": {"one_of": ["r"]}},
-            },
-            "files.read": {"class": "free"},
-            "files.write": {"class": "forbidden", "caps": [{"max": 1, "per": "week"}]},
-        },
-        "budget": {"currency": "EUR", "monthly": 12.5, "unknown_cost": "approval"},
-        "approver": "owner",
-        "goals": [
-            {
-                "id": "tidy", "title": "Tidy", "description": "d", "deadline": "2026-12-31", "target": {"min": 2.5},
-                "measure": {"phase": "plan", "tool": "files.write"}, "responsible": "lead", "for": ["worker", "lead"],
-                "cadence": {"every": "week", "day": "mon"}, "state": "active",
-            },
-            {"id": "calm", "title": "Calm", "for": "all", "cadence": {"every": "manual"}, "state": "paused"},
-            {
-                "id": "count", "title": "Count", "target": {"max": 10.0},
-                "measure": {"phase": "build", "tool": "github.get_issue"}, "responsible": "boss", "for": ["boss"],
-                "cadence": {"every": "manual"}, "state": "reached",
-            },
-        ],
-    }
-
-
-def reordered(value):
-    """The same document written in another order: keys, agents, tools, caps and audiences reversed.
-
-    The values a rule allows keep their order, which the statute keeps too.
-    """
-    if isinstance(value, dict):
-        return {key: item if key == "one_of" else reordered(item) for key, item in reversed(value.items())}
-    if isinstance(value, list):
-        return [reordered(item) for item in reversed(value)]
-    return value
-
-
-def reorder_document(document: dict) -> dict:
-    """Phases and goals keep their order, which is a meaning of the document."""
-    other = reordered({key: value for key, value in document.items() if key not in ("phases", "goals")})
-    other["phases"] = document["phases"]
-    other["goals"] = document["goals"]
-    return other
 
 
 def test_the_adr_example_is_proposed(engine, org, owner, adr_example):
@@ -258,25 +117,6 @@ def test_writing_again_replaces_the_statute(engine, org, adr_example):
     assert stored_statute(engine, org, adr_example) == canonical_adr(adr_example)
     assert rows(engine, "SELECT count(*) FROM kompany.agent") == [(1,)]
 
-
-def minimal_with(**changes) -> dict:
-    document = {
-        "schema": 1, "mission": "m", "extensions": {"github": "1.2.0"},
-        "phases": [{"id": "plan", "name": "Plan", "plan_confirmation": False}],
-        "agents": [{"id": "dev", "name": "Dev", "role": "", "reports_to": None, "model": "m1", "tools": {}}],
-        "actions": {"github.get_issue": {"class": "free"}},
-        "budget": {"currency": "EUR", "monthly": 10, "unknown_cost": "stop"},
-        "approver": "owner", "goals": [],
-    }
-    return document | changes
-
-
-def agent(agent_id: str, reports_to=None, **changes) -> dict:
-    return {"id": agent_id, "name": agent_id.title(), "role": "", "reports_to": reports_to, "model": "m1", "tools": {}} | changes
-
-
-def goal(**changes) -> dict:
-    return {"id": "g", "title": "G", "for": "all", "cadence": {"every": "manual"}, "state": "active"} | changes
 
 
 DATABASE_REFUSALS = [

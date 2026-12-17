@@ -54,3 +54,9 @@ def authenticated(
     if token is None:
         raise _not_authenticated()
     return Authenticated(access.authenticate(connection, token, now), token, cookie is not None)
+
+
+def owner(caller: Authenticated = Depends(authenticated)) -> Account:
+    """The authenticated owner: every route that changes or reads an organization's statute takes it."""
+    access.require_owner(caller.account)
+    return caller.account
