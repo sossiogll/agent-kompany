@@ -5,6 +5,7 @@ WORKDIR /app/core
 
 COPY pyproject.toml ./
 COPY src ./src
+COPY openapi.json ./
 RUN pip install --no-cache-dir -e ".[test]"
 
 COPY tests ./tests
