@@ -1,6 +1,6 @@
 # ADR 0004 — Il server MCP del core: identità, ammissione e nomi degli strumenti
 
-- **Stato:** proposto il 2026-12-17
+- **Stato:** accettato il 2026-12-17 (proposto lo stesso giorno)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -173,7 +173,8 @@ vicenda, e `mcp` non importa `runs`: lo verifica la prova di architettura.
 
 ## Decisione
 
-In attesa di Sossio.
+Accettato da Sossio il 2026-12-17: «Accetto». La decisione copre la raccomandazione e il piano 2.6a–2.6c.
+Non copre il permesso di creare oggetti su `kagent-prova` per il 2.6a, che si chiede a parte, né le domande aperte.
 
 ## Conseguenze
 
