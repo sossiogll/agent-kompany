@@ -6,7 +6,7 @@ PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "storage", "ledger", "access", "api", "cli")
+LAYERS = ("config", "storage", "ledger", "catalog", "access", "api", "cli")
 
 # Only psycopg is allowed: tests must hit the same engine as production.
 FORBIDDEN_DRIVERS = {
@@ -109,3 +109,9 @@ def test_checker_keeps_the_api_above_access_and_below_the_cli():
     assert violations({"access/owner.py": "from kompany.api import create_app"})
     assert violations({"api/app.py": "from kompany.cli import main"})
     assert violations({"api/app.py": "from kompany.access import log_in"}) == []
+
+
+def test_checker_keeps_the_catalog_between_the_ledger_and_access():
+    assert violations({"catalog/registry.py": "from kompany.access import log_in"})
+    assert violations({"ledger/log.py": "from kompany.catalog import register_version"})
+    assert violations({"catalog/registry.py": "from kompany import ledger\nfrom kompany.storage.tables import event"}) == []
