@@ -6,12 +6,16 @@ PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "storage", "ledger", "cli")
+LAYERS = ("config", "storage", "ledger", "access", "api", "cli")
 
 # Only psycopg is allowed: tests must hit the same engine as production.
 FORBIDDEN_DRIVERS = {
     "sqlite3", "aiosqlite", "psycopg2", "asyncpg", "pg8000", "pymysql", "MySQLdb", "oracledb", "cx_Oracle", "pyodbc",
 }
+
+# Password hashing has one home, so a second scheme cannot appear beside it.
+PASSWORD_HASHING_LAYER = "access"
+PASSWORD_HASHING_LIBRARY = "argon2"
 
 
 def _imports(tree: ast.AST, package: list[str]) -> Iterator[list[str]]:
@@ -46,6 +50,8 @@ def violations(sources: dict[str, str]) -> list[str]:
         for imported in _imports(ast.parse(code), package):
             if imported[0] in FORBIDDEN_DRIVERS:
                 found.append(f"{path}: imports forbidden driver {imported[0]}")
+            if imported[0] == PASSWORD_HASHING_LIBRARY and layer != PASSWORD_HASHING_LAYER:
+                found.append(f"{path}: imports {PASSWORD_HASHING_LIBRARY} outside the {PASSWORD_HASHING_LAYER} layer")
             if imported[0] == PACKAGE and len(imported) > 1:
                 target = imported[1]
                 if target not in LAYERS:
@@ -65,7 +71,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -90,4 +96,16 @@ def test_checker_allows_same_and_lower_layers():
 def test_checker_catches_forbidden_drivers_and_unknown_modules():
     assert violations({"storage/engine.py": "import sqlite3"})
     assert violations({"storage/engine.py": "from psycopg2 import connect"})
-    assert violations({"api.py": ""})
+    assert violations({"web.py": ""})
+
+
+def test_checker_confines_argon2_to_the_access_layer():
+    assert violations({"api/routes.py": "from argon2 import PasswordHasher"})
+    assert violations({"ledger/log.py": "import argon2"})
+    assert violations({"access/passwords.py": "from argon2 import PasswordHasher"}) == []
+
+
+def test_checker_keeps_the_api_above_access_and_below_the_cli():
+    assert violations({"access/owner.py": "from kompany.api import create_app"})
+    assert violations({"api/app.py": "from kompany.cli import main"})
+    assert violations({"api/app.py": "from kompany.access import log_in"}) == []

@@ -12,3 +12,15 @@ drops and recreates the `kompany` schema of that database for every test.
 
 Migrations are applied with `kompany migrate`, which needs `KOMPANY_DATABASE_URL`
 (`postgresql+psycopg://user:password@host:port/database`).
+
+`kompany api` also needs `KOMPANY_API_LISTEN` (`host:port`) and `KOMPANY_ALLOWED_HOSTS` (comma-separated values
+the `Host` header may take, with the port when the proxy sends it). It applies the migrations, prints a one-time setup
+code on stderr while no owner exists, then serves `/api/v1`. It does not trust proxy headers, and it expects a proxy in
+front that terminates TLS: the session cookie is `Secure`.
+
+`core/openapi.json` is the published API contract. A test fails when it differs from the schema the code generates;
+regenerate it on purpose after changing the API:
+
+```
+docker compose -f core/compose.test.yml run --rm --build --no-deps -T tests kompany openapi > core/openapi.json
+```
