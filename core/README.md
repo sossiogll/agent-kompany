@@ -37,6 +37,15 @@ with what widens the permissions marked; it validates with the database and writ
 A document the core refuses is answered with its code, the `path` of the field and, when the database refused it, the
 name of the `constraint`.
 
+An approved version is not yet what the agents run: it has a deployment state (`pending`, `applying`, `in_force`,
+`rejected`, `superseded`), moved by the `runs` process, which writes the agents to kagent, waits until they are ready
+and records the revision of each. The API only reads it from the database and talks to no Kubernetes:
+`GET .../statute/deployment` gives the deployment of the latest version and of the one in force, and
+`GET .../statute/versions/{version}/deployment` that of one version, with the recorded revisions of an agent and phase
+once it is in force. A rejection (kagent refused the agents) stays until the owner asks again with
+`POST .../statute/versions/{version}/deployment/retry`, which puts the latest version back to `pending` from its first
+attempt and wakes the `runs` process; any other state answers 409 `not_rejected`.
+
 A request body is at most 524288 bytes, whatever the route: a larger one is refused with 413 `request_too_large`, by its
 declared length before it is read and, when there is none or it is false, by counting what arrives. A statute document
 is at most 262144 bytes of canonical JSON.

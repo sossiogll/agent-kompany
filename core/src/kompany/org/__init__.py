@@ -8,7 +8,14 @@ from kompany.org.approvals import (
     statute_in_force,
 )
 from kompany.org.changes import Change, changes
-from kompany.org.deployments import Deployment, deployment
+from kompany.org.deployments import (
+    Deployment,
+    Overview,
+    RecordedRevision,
+    deployment,
+    deployment_overview,
+    recorded_revisions,
+)
 from kompany.org.document import MAX_DOCUMENT_BYTES, Statute, parse_document, statute_error
 from kompany.org.errors import ErrorCode, StatuteError
 from kompany.org.organization import Organization, create_organization, get_organization, list_organizations
@@ -22,8 +29,10 @@ __all__ = [
     "Deployment",
     "ErrorCode",
     "Organization",
+    "Overview",
     "Preview",
     "Proposal",
+    "RecordedRevision",
     "Statute",
     "StatuteError",
     "VersionSummary",
@@ -33,12 +42,14 @@ __all__ = [
     "changes",
     "create_organization",
     "deployment",
+    "deployment_overview",
     "get_organization",
     "list_organizations",
     "parse_document",
     "preview",
     "propose",
     "read_statute",
+    "recorded_revisions",
     "save_statute",
     "statute_error",
     "statute_in_force",

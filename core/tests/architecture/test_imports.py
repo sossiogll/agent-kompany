@@ -8,6 +8,9 @@ SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 # A module may import its own layer or a lower one, never a higher one.
 LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "runs", "api", "cli")
 
+# What a layer must not import although it sits above it: the API reads the database and never talks to kagent.
+FORBIDDEN_IMPORTS = {"api": ("kagent", "runs")}
+
 # Only psycopg is allowed: tests must hit the same engine as production.
 FORBIDDEN_DRIVERS = {
     "sqlite3", "aiosqlite", "psycopg2", "asyncpg", "pg8000", "pymysql", "MySQLdb", "oracledb", "cx_Oracle", "pyodbc",
@@ -58,6 +61,8 @@ def violations(sources: dict[str, str]) -> list[str]:
                     found.append(f"{path}: imports unknown module {target!r}")
                 elif LAYERS.index(target) > LAYERS.index(layer):
                     found.append(f"{path}: {layer} imports the higher layer {target}")
+                elif target in FORBIDDEN_IMPORTS.get(layer, ()):
+                    found.append(f"{path}: {layer} must not import {target}")
     return found
 
 
@@ -136,3 +141,11 @@ def test_checker_puts_runs_above_org_and_kagent_and_below_the_api():
     assert violations({"kagent/agents.py": "from kompany.runs import desired_agents"})
     assert violations({"runs/desired.py": "from kompany.api import create_app"})
     assert violations({"runs/desired.py": "from kompany.kagent import AgentSpec\nfrom kompany.org import approve"}) == []
+
+
+def test_checker_keeps_the_api_away_from_kagent_and_the_runs():
+    assert violations({"api/routes.py": "from kompany.kagent import AgentSpec"})
+    assert violations({"api/routes.py": "from kompany.runs import apply_version"})
+    assert violations({"api/routes.py": "from kompany import kagent"})
+    assert violations({"api/routes.py": "from ..runs.apply import apply_version"})
+    assert violations({"cli.py": "from kompany.runs import apply_version\nfrom kompany.kagent import AgentSpec"}) == []

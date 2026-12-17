@@ -19,6 +19,7 @@ class ErrorCode(StrEnum):
     STALE_PROPOSAL = "stale_proposal"
     NO_STATUTE = "no_statute"
     UNKNOWN_VERSION = "unknown_version"
+    NOT_REJECTED = "not_rejected"
     SNAPSHOT_MISMATCH = "snapshot_mismatch"
 
 

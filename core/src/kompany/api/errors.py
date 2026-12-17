@@ -48,6 +48,7 @@ STATUTE_STATUS = {
     StatuteCode.UNKNOWN_PROPOSAL: 404,
     StatuteCode.STALE_PROPOSAL: 409,
     StatuteCode.ALREADY_APPROVED: 409,
+    StatuteCode.NOT_REJECTED: 409,
     StatuteCode.SNAPSHOT_MISMATCH: 500,
 }
 

@@ -11,7 +11,7 @@ from kompany.api.body_limit import MAX_REQUEST_BYTES
 from kompany.api.deps import owner as owner_dependency
 from kompany.api.routes import router
 from kompany.ledger.chain import canonical_json
-from kompany.org import MAX_DOCUMENT_BYTES, read_statute
+from kompany.org import MAX_DOCUMENT_BYTES, deployments, read_statute
 
 pytestmark = pytest.mark.db
 
@@ -178,6 +178,9 @@ def test_a_bad_before_is_an_invalid_request(client, session, org):
         ("PUT", "/statute", {"document": minimal_with(), "base_version": None, "reason": "r"}),
         ("GET", "/statute/versions", None),
         ("GET", "/statute/versions/1", None),
+        ("GET", "/statute/deployment", None),
+        ("GET", "/statute/versions/1/deployment", None),
+        ("POST", "/statute/versions/1/deployment/retry", None),
     ],
 )
 def test_an_unknown_organization_is_not_found_by_every_route(client, session, method, tail, body):
@@ -202,6 +205,9 @@ ROUTES = [
     ("PUT", statute_url(UNKNOWN), {"document": {}, "base_version": None, "reason": "r"}),
     ("GET", statute_url(UNKNOWN, "/versions"), None),
     ("GET", statute_url(UNKNOWN, "/versions/1"), None),
+    ("GET", statute_url(UNKNOWN, "/deployment"), None),
+    ("GET", statute_url(UNKNOWN, "/versions/1/deployment"), None),
+    ("POST", statute_url(UNKNOWN, "/versions/1/deployment/retry"), None),
 ]
 
 
@@ -219,7 +225,7 @@ def test_every_route_of_the_organizations_asks_for_the_owner():
             yield from dependencies(sub)
 
     routes = [route for route in router.routes if route.path.startswith(ORGANIZATIONS)]
-    assert len(routes) == 8
+    assert len(routes) == 11
     assert all(owner_dependency in set(dependencies(route.dependant)) for route in routes)
 
 
@@ -397,3 +403,128 @@ def test_a_chunked_body_at_the_cap_is_accepted(client, session):
 def test_the_cap_applies_to_every_route(client):
     response = client.post("/api/v1/setup", content=b" " * (MAX_REQUEST_BYTES + 1), headers={"Content-Type": "application/json"})
     assert (response.status_code, error(response)["code"]) == (413, "request_too_large")
+
+
+DEPLOYMENT_FIELDS = {
+    "version", "state", "error_code", "error_message", "attempts", "updated_at", "in_force_at", "next_attempt_at",
+    "agents",
+}
+REVISION = deployments.RecordedRevision(
+    "dev", "plan", "ka-0123456789abcdef0123", "r1", {"free": ["github.get_issue"], "approval": []}
+)
+
+
+def deployment_url(org: str, version: int, tail: str = "") -> str:
+    return statute_url(org, f"/versions/{version}/deployment{tail}")
+
+
+def move(engine, function, *args):
+    with engine.begin() as connection:
+        return function(connection, UUID(args[0]), *args[1:])
+
+
+def put_in_force(engine, org, version, revisions=(REVISION,)):
+    assert move(engine, deployments.start, org, version, NOW)
+    assert move(engine, deployments.put_in_force, org, version, list(revisions), NOW)
+
+
+def reject(engine, org, version):
+    assert move(engine, deployments.start, org, version, NOW)
+    assert move(engine, deployments.reject, org, version, "kagent_refused", "Accepted is False", NOW)
+
+
+def test_an_organization_with_no_statute_has_no_deployment(client, session, org):
+    response = client.get(statute_url(org, "/deployment"), headers=session)
+    assert (response.status_code, response.json()) == (200, {"latest": None, "in_force": None})
+    assert error(client.get(deployment_url(org, 1), headers=session))["code"] == "unknown_version"
+
+
+def test_a_version_just_approved_is_pending_with_no_agents(client, session, org):
+    save(client, session, org, minimal_with(), None)
+    pending = client.get(deployment_url(org, 1), headers=session)
+    assert pending.status_code == 200, pending.text
+    assert set(pending.json()) == DEPLOYMENT_FIELDS
+    assert pending.json() | {"updated_at": None} == {
+        "version": 1, "state": "pending", "error_code": None, "error_message": None, "attempts": 0,
+        "updated_at": None, "in_force_at": None, "next_attempt_at": None, "agents": [],
+    }
+    assert client.get(statute_url(org, "/deployment"), headers=session).json() == {
+        "latest": pending.json(), "in_force": None,
+    }
+
+
+def test_a_version_in_force_shows_what_kagent_prepared_for_each_agent(client, session, org, engine):
+    save(client, session, org, minimal_with(), None)
+    other = deployments.RecordedRevision(
+        "dev", "build", "ka-fffffffffffffffffff0", "r2", {"free": [], "approval": ["github.create_pull_request"]}
+    )
+    put_in_force(engine, org, 1, [REVISION, other])
+    shown = client.get(deployment_url(org, 1), headers=session).json()
+    assert (shown["state"], shown["attempts"], shown["in_force_at"] is not None) == ("in_force", 1, True)
+    assert shown["agents"] == [
+        {
+            "agent_id": "dev", "phase_id": "build", "kagent_name": "ka-fffffffffffffffffff0", "revision": "r2",
+            "tools": {"free": [], "approval": ["github.create_pull_request"]},
+        },
+        {
+            "agent_id": "dev", "phase_id": "plan", "kagent_name": "ka-0123456789abcdef0123", "revision": "r1",
+            "tools": {"free": ["github.get_issue"], "approval": []},
+        },
+    ]
+    assert client.get(statute_url(org, "/deployment"), headers=session).json() == {"latest": shown, "in_force": shown}
+
+
+def test_a_newer_version_waits_while_the_older_one_stays_in_force(client, session, org, engine):
+    save(client, session, org, minimal_with(), None)
+    put_in_force(engine, org, 1)
+    save(client, session, org, rich(), 1)
+    shown = client.get(statute_url(org, "/deployment"), headers=session).json()
+    assert (shown["latest"]["version"], shown["latest"]["state"], shown["latest"]["agents"]) == (2, "pending", [])
+    assert (shown["in_force"]["version"], len(shown["in_force"]["agents"])) == (1, 1)
+
+
+def test_a_rejection_says_why_and_a_retry_puts_it_back_to_pending(client, session, org, engine):
+    save(client, session, org, minimal_with(), None)
+    reject(engine, org, 1)
+    rejected = client.get(deployment_url(org, 1), headers=session).json()
+    assert (rejected["state"], rejected["error_code"], rejected["error_message"], rejected["attempts"]) == (
+        "rejected", "kagent_refused", "Accepted is False", 1,
+    )
+    retried = client.post(deployment_url(org, 1, "/retry"), headers=session)
+    assert retried.status_code == 200, retried.text
+    assert (retried.json()["state"], retried.json()["error_code"], retried.json()["attempts"]) == ("pending", None, 0)
+    assert client.get(deployment_url(org, 1), headers=session).json() == retried.json()
+    kind, data = events(engine)[-1]
+    assert (kind, data["version"], data["organization_id"]) == ("org.policy_retry_requested", 1, org)
+
+
+def test_a_version_that_is_not_rejected_is_not_retried(client, session, org, engine):
+    save(client, session, org, minimal_with(), None)
+    before = events(engine)
+    refused = client.post(deployment_url(org, 1, "/retry"), headers=session)
+    assert (refused.status_code, error(refused)["code"]) == (409, "not_rejected")
+    assert events(engine) == before
+
+
+def test_a_superseded_rejection_is_not_retried(client, session, org, engine):
+    save(client, session, org, minimal_with(), None)
+    reject(engine, org, 1)
+    save(client, session, org, rich(), 1)
+    refused = client.post(deployment_url(org, 1, "/retry"), headers=session)
+    assert (refused.status_code, error(refused)["code"]) == (409, "not_rejected")
+    assert client.get(deployment_url(org, 1), headers=session).json()["state"] == "superseded"
+
+
+def test_a_deployment_that_does_not_exist_is_not_found(client, session, org):
+    save(client, session, org, minimal_with(), None)
+    for version in (0, 2):
+        for response in (
+            client.get(deployment_url(org, version), headers=session),
+            client.post(deployment_url(org, version, "/retry"), headers=session),
+        ):
+            assert (response.status_code, error(response)["code"]) == (404, "unknown_version")
+    for response in (
+        client.get(deployment_url(org, "x"), headers=session),
+        client.post(deployment_url(org, "x", "/retry"), headers=session),
+    ):
+        assert response.status_code == 422

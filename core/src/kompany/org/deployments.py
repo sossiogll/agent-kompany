@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, and_, insert, or_, select, text, update
+from sqlalchemy import Connection, Select, and_, func, insert, or_, select, text, update
 
 from kompany import ledger
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
@@ -30,6 +30,7 @@ SUPERSEDED = "superseded"
 NOTIFY_CHANNEL = "kompany_deployment"
 REJECTED_KIND = "org.policy_rejected"
 IN_FORCE_KIND = "org.policy_in_force"
+RETRY_KIND = "org.policy_retry_requested"
 # The size the column allows; a longer message is cut, not refused, because the code already says what happened.
 MAX_MESSAGE_LENGTH = 1000
 
@@ -37,7 +38,7 @@ MAX_MESSAGE_LENGTH = 1000
 @dataclass(frozen=True)
 class Deployment:
     """`error_code` and `error_message` say why a version was rejected, also once superseded; `in_force_at` when it
-    came into force."""
+    came into force; `next_attempt_at` when a pending one is tried again."""
 
     organization_id: UUID
     version: int
@@ -47,6 +48,15 @@ class Deployment:
     attempts: int
     updated_at: datetime
     in_force_at: datetime | None
+    next_attempt_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Overview:
+    """The deployment of the highest approved version, and the one in force; the same when the latest is in force."""
+
+    latest: Deployment | None
+    in_force: Deployment | None
 
 
 @dataclass(frozen=True)
@@ -79,20 +89,77 @@ def open_deployment(connection: Connection, organization_id: UUID, version: int,
                 organization_id=organization_id, version=version, state=PENDING, attempts=0, updated_at=now
             )
         )
-        # Delivered at commit: whoever listens never hears of a deployment that is not there yet.
-        connection.execute(text("SELECT pg_notify(:channel, '')"), {"channel": NOTIFY_CHANNEL})
+        _wake(connection)
 
 
 def deployment(connection: Connection, organization_id: UUID, version: int) -> Deployment:
     row = connection.execute(
-        select(*(policy_deployment.c[name] for name in DEPLOYMENT_FIELDS)).where(
-            policy_deployment.c.organization_id == organization_id, policy_deployment.c.version == version
-        )
+        _deployments().where(policy_deployment.c.organization_id == organization_id, policy_deployment.c.version == version)
     ).mappings().first()
     if row is None:
         require_organization(connection, organization_id)
         raise StatuteError(ErrorCode.UNKNOWN_VERSION, f"the organization has no deployment of version {version}")
     return Deployment(**row)
+
+
+def deployment_overview(connection: Connection, organization_id: UUID) -> Overview:
+    """Both deployments in one read, so they agree; each is None while there is none."""
+    require_organization(connection, organization_id)
+    latest_version = (
+        select(func.max(policy_deployment.c.version))
+        .where(policy_deployment.c.organization_id == organization_id)
+        .scalar_subquery()
+    )
+    found = [
+        Deployment(**row)
+        for row in connection.execute(
+            _deployments().where(
+                policy_deployment.c.organization_id == organization_id,
+                or_(policy_deployment.c.state == IN_FORCE, policy_deployment.c.version == latest_version),
+            )
+        ).mappings()
+    ]
+    return Overview(
+        latest=max(found, key=lambda each: each.version, default=None),
+        in_force=next((each for each in found if each.state == IN_FORCE), None),
+    )
+
+
+def recorded_revisions(connection: Connection, organization_id: UUID, version: int) -> list[RecordedRevision]:
+    rows = connection.execute(
+        select(*(agent_revision.c[name] for name in RecordedRevision.__dataclass_fields__))
+        .where(agent_revision.c.organization_id == organization_id, agent_revision.c.version == version)
+        .order_by(agent_revision.c.agent_id, agent_revision.c.phase_id)
+    ).mappings()
+    return [RecordedRevision(**row) for row in rows]
+
+
+def retry(connection: Connection, organization_id: UUID, version: int, requested_by: UUID, now: datetime) -> Deployment:
+    """Try a rejected version again, from the first attempt.
+
+    Only the latest version can be rejected: a newer approval supersedes a rejection, which then cannot be retried.
+    """
+    if not _move(
+        connection,
+        organization_id,
+        version,
+        policy_deployment.c.state == REJECTED,
+        state=PENDING,
+        attempts=0,
+        error_code=None,
+        error_message=None,
+        next_attempt_at=None,
+        updated_at=now,
+    ):
+        found = deployment(connection, organization_id, version)
+        raise StatuteError(ErrorCode.NOT_REJECTED, f"version {version} is {found.state}, only a rejected one is retried")
+    _wake(connection)
+    ledger.append(
+        connection,
+        RETRY_KIND,
+        {"organization_id": str(organization_id), "version": version, "requested_by": str(requested_by)},
+    )
+    return deployment(connection, organization_id, version)
 
 
 def claimable(connection: Connection, now: datetime, limit: int) -> list[tuple[UUID, int]]:
@@ -218,6 +285,15 @@ def is_current(connection: Connection, organization_id: UUID, version: int) -> b
         ).first()
         is not None
     )
+
+
+def _deployments() -> Select:
+    return select(*(policy_deployment.c[name] for name in DEPLOYMENT_FIELDS))
+
+
+def _wake(connection: Connection) -> None:
+    # Delivered at commit: whoever listens never hears of a deployment that is not there yet.
+    connection.execute(text("SELECT pg_notify(:channel, '')"), {"channel": NOTIFY_CHANNEL})
 
 
 def _due(now: datetime) -> Any:

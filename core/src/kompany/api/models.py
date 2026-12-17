@@ -145,3 +145,49 @@ class SaveStatuteRequest(Request):
     document: Statute
     base_version: Annotated[int, Field(ge=1)] | None
     reason: Annotated[str, StringConstraints(max_length=MAX_REASON_LENGTH, pattern=NO_NUL)]
+
+
+class DeploymentTools(BaseModel):
+    """The tools an agent has in a phase: `free` ones run at once, `approval` ones wait for the owner's yes."""
+
+    free: list[str]
+    approval: list[str]
+
+
+class DeploymentAgent(BaseModel):
+    """What kagent prepared for an agent in a phase: its `kagent_name`, the `revision` that runs, and its tools."""
+
+    agent_id: str
+    phase_id: str
+    kagent_name: str
+    revision: str
+    tools: DeploymentTools
+
+
+class Deployment(BaseModel):
+    """How far an approved version is on its way to being what the agents run.
+
+    `pending` waits for the runs process, which takes it when its time has come (`next_attempt_at` is set after an
+    attempt that failed and will be made again). `applying` is being written to kagent and awaited. `in_force` is what
+    the agents run, and `agents` lists what kagent prepared for each of them. `rejected` says why in `error_code` and
+    `error_message`: kagent refused it, and it stays so until the owner asks to retry. `superseded` was replaced by a
+    newer approval; a rejection keeps its reason. `attempts` counts the attempts made since the last retry.
+    """
+
+    version: int
+    state: Literal["pending", "applying", "in_force", "rejected", "superseded"]
+    error_code: str | None
+    error_message: str | None
+    attempts: int
+    updated_at: datetime
+    in_force_at: datetime | None
+    next_attempt_at: datetime | None
+    agents: list[DeploymentAgent]
+
+
+class DeploymentOverview(BaseModel):
+    """`latest` is the deployment of the highest approved version and `in_force` the one the agents run: the same when
+    the latest is in force, and null while there is none (no statute, or none in force yet)."""
+
+    latest: Deployment | None
+    in_force: Deployment | None
