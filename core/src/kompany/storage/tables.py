@@ -1,15 +1,23 @@
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
+    Computed,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     MetaData,
+    Numeric,
+    PrimaryKeyConstraint,
     Table,
     Text,
+    UniqueConstraint,
     Uuid,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -119,4 +127,278 @@ catalog_tool_parameter = Table(
         ondelete="CASCADE",
     ),
     CheckConstraint("char_length(name) BETWEEN 1 AND 128"),
+)
+
+ID = "~ '^[a-z][a-z0-9-]{0,30}$'"
+DEFERRED = {"deferrable": True, "initially": "DEFERRED"}
+
+# Mirrors the migration; the comments on why each constraint is deferred or checked at commit live there.
+organization = Table(
+    "organization",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("char_length(name) BETWEEN 1 AND 120"),
+)
+
+policy = Table(
+    "policy",
+    metadata,
+    Column("organization_id", Uuid, ForeignKey(organization.c.id, ondelete="CASCADE"), primary_key=True),
+    Column("version", Integer, nullable=False),
+    Column("mission", Text, nullable=False),
+    Column("budget_currency", Text, nullable=False),
+    Column("budget_monthly", Numeric(12, 2), nullable=False),
+    Column("unknown_cost", Text, nullable=False),
+    Column("approver", Text, nullable=False),
+    CheckConstraint("version >= 1"),
+    CheckConstraint("char_length(mission) <= 4000"),
+    CheckConstraint("budget_currency ~ '^[A-Z]{3}$'"),
+    CheckConstraint("budget_monthly > 0"),
+    CheckConstraint("unknown_cost IN ('stop', 'approval')"),
+    CheckConstraint("approver IN ('owner')"),
+)
+
+
+def _organization_column() -> Column:
+    return Column("organization_id", Uuid, ForeignKey(policy.c.organization_id, ondelete="CASCADE"), nullable=False)
+
+
+policy_extension = Table(
+    "policy_extension",
+    metadata,
+    _organization_column(),
+    Column("extension", Text, nullable=False),
+    Column("version", Text, nullable=False),
+    PrimaryKeyConstraint("organization_id", "extension"),
+    UniqueConstraint("organization_id", "extension", "version"),
+    ForeignKeyConstraint(
+        ["extension", "version"], [extension_version.c.extension, extension_version.c.version], **DEFERRED
+    ),
+)
+
+phase = Table(
+    "phase",
+    metadata,
+    _organization_column(),
+    Column("id", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("plan_confirmation", Boolean, nullable=False),
+    PrimaryKeyConstraint("organization_id", "id"),
+    UniqueConstraint("organization_id", "position", **DEFERRED),
+    CheckConstraint(f"id {ID}"),
+    CheckConstraint("char_length(name) BETWEEN 1 AND 120"),
+    CheckConstraint("position >= 0"),
+)
+
+agent = Table(
+    "agent",
+    metadata,
+    _organization_column(),
+    Column("id", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("role", Text, nullable=False),
+    Column("model", Text, nullable=False),
+    Column("parent_id", Text),
+    Column("depth", Integer, nullable=False),
+    Column("parent_depth", Integer),
+    PrimaryKeyConstraint("organization_id", "id"),
+    UniqueConstraint("organization_id", "id", "depth"),
+    CheckConstraint(f"id {ID}"),
+    CheckConstraint("char_length(name) BETWEEN 1 AND 120"),
+    CheckConstraint("char_length(role) <= 4000"),
+    CheckConstraint("model ~ '^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$'"),
+    CheckConstraint("depth >= 0"),
+    CheckConstraint(
+        "(parent_id IS NULL AND parent_depth IS NULL AND depth = 0)"
+        " OR (parent_id IS NOT NULL AND parent_depth IS NOT NULL AND depth = parent_depth + 1)"
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "parent_id", "parent_depth"], ["agent.organization_id", "agent.id", "agent.depth"], **DEFERRED
+    ),
+)
+Index("agent_name_key", agent.c.organization_id, func.lower(agent.c.name), unique=True)
+
+action_rule = Table(
+    "action_rule",
+    metadata,
+    _organization_column(),
+    Column("extension", Text, nullable=False),
+    Column("version", Text, nullable=False),
+    Column("tool", Text, nullable=False),
+    Column("class", Text, nullable=False),
+    PrimaryKeyConstraint("organization_id", "extension", "tool"),
+    UniqueConstraint("organization_id", "extension", "version", "tool"),
+    CheckConstraint("class IN ('free', 'approval', 'forbidden')"),
+    ForeignKeyConstraint(
+        ["organization_id", "extension", "version"],
+        [policy_extension.c.organization_id, policy_extension.c.extension, policy_extension.c.version],
+        onupdate="CASCADE",
+        **DEFERRED,
+    ),
+    ForeignKeyConstraint(
+        ["extension", "version", "tool"],
+        [catalog_tool.c.extension, catalog_tool.c.version, catalog_tool.c.name],
+        **DEFERRED,
+    ),
+)
+
+action_cap = Table(
+    "action_cap",
+    metadata,
+    _organization_column(),
+    Column("extension", Text, nullable=False),
+    Column("tool", Text, nullable=False),
+    Column("period", Text, nullable=False),
+    Column("max", Integer, nullable=False),
+    PrimaryKeyConstraint("organization_id", "extension", "tool", "period"),
+    CheckConstraint("period IN ('hour', 'day', 'week', 'month')"),
+    CheckConstraint("max > 0"),
+    ForeignKeyConstraint(
+        ["organization_id", "extension", "tool"],
+        [action_rule.c.organization_id, action_rule.c.extension, action_rule.c.tool],
+        ondelete="CASCADE",
+    ),
+)
+
+argument_rule = Table(
+    "argument_rule",
+    metadata,
+    _organization_column(),
+    Column("extension", Text, nullable=False),
+    Column("version", Text, nullable=False),
+    Column("tool", Text, nullable=False),
+    Column("parameter", Text, nullable=False),
+    Column("allowed", JSONB, nullable=False),
+    PrimaryKeyConstraint("organization_id", "extension", "tool", "parameter"),
+    CheckConstraint("jsonb_typeof(allowed) = 'array' AND jsonb_array_length(allowed) BETWEEN 1 AND 256"),
+    ForeignKeyConstraint(
+        ["organization_id", "extension", "version", "tool"],
+        [action_rule.c.organization_id, action_rule.c.extension, action_rule.c.version, action_rule.c.tool],
+        onupdate="CASCADE",
+        ondelete="CASCADE",
+        **DEFERRED,
+    ),
+    ForeignKeyConstraint(
+        ["extension", "version", "tool", "parameter"],
+        [
+            catalog_tool_parameter.c.extension,
+            catalog_tool_parameter.c.version,
+            catalog_tool_parameter.c.tool,
+            catalog_tool_parameter.c.name,
+        ],
+        **DEFERRED,
+    ),
+)
+
+tool_grant = Table(
+    "tool_grant",
+    metadata,
+    _organization_column(),
+    Column("agent_id", Text, nullable=False),
+    Column("phase_id", Text, nullable=False),
+    Column("extension", Text, nullable=False),
+    Column("tool", Text, nullable=False),
+    PrimaryKeyConstraint("organization_id", "agent_id", "phase_id", "extension", "tool"),
+    ForeignKeyConstraint(
+        ["organization_id", "agent_id"], [agent.c.organization_id, agent.c.id], ondelete="CASCADE"
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "phase_id"], [phase.c.organization_id, phase.c.id], ondelete="CASCADE"
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "extension", "tool"],
+        [action_rule.c.organization_id, action_rule.c.extension, action_rule.c.tool],
+        **DEFERRED,
+    ),
+)
+
+goal = Table(
+    "goal",
+    metadata,
+    _organization_column(),
+    Column("id", Text, nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("description", Text, nullable=False),
+    Column("deadline", Date),
+    Column("target_kind", Text),
+    Column("target_value", Numeric),
+    Column("for_all", Boolean, nullable=False),
+    Column("responsible_id", Text),
+    Column("measure_phase", Text),
+    Column("measure_extension", Text),
+    Column("measure_tool", Text),
+    Column("cadence", Text, nullable=False),
+    Column("cadence_day", Text),
+    Column("state", Text, nullable=False),
+    Column(
+        "audience_responsible_id",
+        Text,
+        Computed("CASE WHEN for_all THEN NULL ELSE responsible_id END", persisted=True),
+    ),
+    PrimaryKeyConstraint("organization_id", "id"),
+    UniqueConstraint("organization_id", "position", **DEFERRED),
+    UniqueConstraint("organization_id", "id", "for_all"),
+    CheckConstraint(f"id {ID}"),
+    CheckConstraint("position BETWEEN 0 AND 11"),
+    CheckConstraint("char_length(title) BETWEEN 1 AND 120"),
+    CheckConstraint("char_length(description) <= 1000"),
+    CheckConstraint("target_kind IN ('min', 'max')"),
+    CheckConstraint("cadence IN ('manual', 'week')"),
+    CheckConstraint("cadence_day IN ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')"),
+    CheckConstraint("state IN ('active', 'paused', 'reached')"),
+    CheckConstraint("(target_kind IS NULL) = (target_value IS NULL)"),
+    CheckConstraint(
+        "(measure_phase IS NULL) = (measure_extension IS NULL) AND (measure_phase IS NULL) = (measure_tool IS NULL)"
+    ),
+    CheckConstraint("measure_phase IS NULL OR responsible_id IS NOT NULL"),
+    CheckConstraint("target_kind IS NULL OR measure_phase IS NOT NULL"),
+    CheckConstraint("(cadence = 'week') = (cadence_day IS NOT NULL)"),
+    CheckConstraint("cadence <> 'week' OR responsible_id IS NOT NULL"),
+    ForeignKeyConstraint(
+        ["organization_id", "responsible_id"], [agent.c.organization_id, agent.c.id], **DEFERRED
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "responsible_id", "measure_phase", "measure_extension", "measure_tool"],
+        [
+            tool_grant.c.organization_id,
+            tool_grant.c.agent_id,
+            tool_grant.c.phase_id,
+            tool_grant.c.extension,
+            tool_grant.c.tool,
+        ],
+        **DEFERRED,
+    ),
+)
+
+goal_audience = Table(
+    "goal_audience",
+    metadata,
+    _organization_column(),
+    Column("goal_id", Text, nullable=False),
+    Column("agent_id", Text, nullable=False),
+    Column("for_all", Boolean, nullable=False, server_default=text("false")),
+    PrimaryKeyConstraint("organization_id", "goal_id", "agent_id"),
+    CheckConstraint("for_all = false"),
+    ForeignKeyConstraint(
+        ["organization_id", "goal_id", "for_all"],
+        [goal.c.organization_id, goal.c.id, goal.c.for_all],
+        ondelete="CASCADE",
+        **DEFERRED,
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "agent_id"], [agent.c.organization_id, agent.c.id], ondelete="CASCADE"
+    ),
+)
+goal.append_constraint(
+    ForeignKeyConstraint(
+        ["organization_id", "id", "audience_responsible_id"],
+        [goal_audience.c.organization_id, goal_audience.c.goal_id, goal_audience.c.agent_id],
+        name="goal_audience_responsible_fkey",
+        use_alter=True,
+        **DEFERRED,
+    )
 )
