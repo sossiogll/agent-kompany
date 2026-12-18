@@ -338,6 +338,12 @@ Se il 2.7a smentisce uno dei fatti letti nel sorgente, l'ADR torna in discussion
 
 Nessuna blocca il 2.7b–2.7e.
 
+- **Aprire il sito che un agente sta sviluppando** (requisito di Sossio, 2026-12-19): si decide dopo il 2.7, con un ADR suo.
+  Il sito gira nella sandbox dell'agente, che un'estensione non raggiunge. Due strade, che si completano:
+  - **un browser nell'immagine dell'harness,** che kagent lascia sostituire: l'agente apre il proprio `localhost` mentre
+    sviluppa, senza uscire dalla sandbox. Da verificare che il modello riesca a guardare una foto;
+  - **un'estensione browser su un'anteprima nel cluster,** ammessa dalla lista delle origini interne: serve alla verifica
+    finale, anche da parte di un altro agente. Chiede di ammettere le immagini nelle risposte, oggi `unsupported_content`.
 - **Gli strumenti che scrivono:** l'esito sconosciuto di una chiamata interrotta e l'approvazione registrata.
 - **Permessi per metodo nell'API di kagent:** proporli a monte toglierebbe al processo `mcp` poteri che non usa.
 - **Chi firma i pacchetti** e come si verifica: con il catalogo pubblico (domanda 1 dell'ADR 0011 di gllLab).
