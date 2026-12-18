@@ -147,8 +147,8 @@ Un documento JSON con una versione di schema, che un'estensione pubblica insieme
   `.cluster.local`, nomi senza punto). Altrimenti un'estensione potrebbe dichiarare proprio l'API di kagent. I servizi
   nel cluster sono una domanda aperta.
 - **`limits`** ha un tetto dell'installazione, che il manifest può solo abbassare: il tempo deve stare sotto quello che
-  kagent concede al server MCP del core (30 secondi sulla macchina di prova), la dimensione sotto i 10 MiB del guest. CPU e memoria non ci sono: kagent non le
-  applica per estensione (vincolo 6).
+  kagent concede al server MCP del core (30 secondi sulla macchina di prova), la dimensione sotto i 10 MiB del guest.
+  CPU e memoria non ci sono: kagent non le applica per estensione (vincolo 6).
 - **`effect`** dice se lo strumento legge o scrive. **Nel 2.7 si registrano solo estensioni con strumenti `read`:** una
   scrittura interrotta a metà ha un esito sconosciuto, e come trattarlo si decide con le azioni che scrivono.
 - **`audience`** ammette solo `agent` nel 2.7; `core` arriva con gli obiettivi.
