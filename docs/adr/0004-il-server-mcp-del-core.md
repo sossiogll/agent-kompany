@@ -258,3 +258,13 @@ Precisazioni emerse scrivendo il processo (passo 2.6c); la decisione non cambia.
   certificato, e in chiaro il JWT arriva anche al core. Chi legge il traffico dentro il cluster ha un JWT valido per al
   più 15 minuti, con cui può chiamare gli strumenti di quella sessione. Lo protegge la NetworkPolicy; il TLS si aggiunge
   quando kagent avrà un certificato.
+
+### 2026-12-19: il vincolo 5 e le estensioni
+
+Con l'accettazione dell'ADR 0005 (Sossio, «Accetto l'ADR») le chiamate ammesse le esegue il processo `mcp`, e il vincolo 5
+diventa: **nessun segreto verso kagent e nessun permesso su Kubernetes; di kagent il processo usa solo identità, sandbox,
+processi, file e lettura delle policy di uscita.**
+
+Il vincolo di prima proteggeva meno di quanto dicesse: `mcp` deve comunque raggiungere l'API di kagent per risolvere le
+identità, e in kagent 1.0.2 chi la raggiunge può fare tutto. La forma nuova vale dal codice del passo 2.7; fino ad allora
+il processo usa solo `ResolveAgentIdentity`.
