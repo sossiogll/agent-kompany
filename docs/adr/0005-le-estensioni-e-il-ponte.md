@@ -30,6 +30,11 @@ lettura:
   condizione `EgressPoliciesApplied`. Le policy non entrano nella revisione del modello.
 - **L'immagine del server di GitHub** è *distroless*: dentro non c'è una shell.
 
+- **Le origini** di un'`EgressPolicy` possono essere `http` o `https`, anche con una credenziale. Il gateway risolve il
+  nome quando si collega: un nome pubblico può quindi portare a un indirizzo interno al cluster.
+- **Salvare uno statuto identico a quello in vigore è permesso** (codice del core): nasce una versione nuova, con il suo
+  dispiegamento. La riprova invece vale solo per un dispiegamento rifiutato.
+
 Due fatti cambiano le condizioni di sicurezza:
 
 - **Con `auth.mode: insecure`, il valore predefinito, un agente può usare l'API di kagent come amministratore.** La regola
@@ -66,6 +71,22 @@ Due fatti cambiano le condizioni di sicurezza:
   altro modo di fare una richiesta HTTP; `claude` e `codex` portano strumenti propri, non ancora verificati. Scartata
   come difesa.
 - **C. Restare in `insecure` con la sola NetworkPolicy.** Non copre la strada dal gateway. Scartata per il vincolo 1.
+
+### Quali destinazioni può avere un'estensione
+
+In `trusted-proxy` chi raggiunge l'API di kagent con un'identità inventata può passare, e quell'API parla `http`. Il
+gateway sostituisce l'intestazione solo verso l'indirizzo con cui kagent è configurato, non verso un altro nome dello
+stesso servizio.
+
+- **A. Solo `https` pubblico.** Semplice, ma lascia fuori i servizi del cluster, che sono proprio quelli che serviranno a
+  Sosia. Scartata.
+- **B. `http` e `https` verso tutto ciò che il manifest dichiara.** Il manifest lo scrive l'autore dell'estensione: un nome
+  dall'aria innocua può puntare all'indirizzo di kagent, e chi approva non può accorgersene. Su Internet, poi, la
+  credenziale viaggerebbe in chiaro. Scartata.
+- **C. `https` per i siti pubblici; i servizi del cluster, anche in `http`, solo se li ammette anche l'installazione.** Con
+  `https` il mascheramento non dovrebbe funzionare (da provare nel 2.7a): kagent risponde in chiaro, e se avesse un
+  certificato non sarebbe quello del nome pubblico. I nomi `.svc.cluster.local` li assegna il cluster, non l'autore.
+  **Raccomandata.**
 
 ### Come si presenta il core a kagent
 
@@ -143,9 +164,8 @@ Un documento JSON con una versione di schema, che un'estensione pubblica insieme
 
 - **`env`** contiene valori in chiaro, compreso il segnaposto con il formato che il server si aspetta. Mai segreti: chi
   installa lo legge per intero. I nomi che kagent riserva (`KAGENT_*`, `ATE_*` e quelli dei certificati) si rifiutano.
-- **`egress`** ammette solo origini `https` esatte, senza caratteri jolly, e rifiuta i nomi interni al cluster (`.svc`,
-  `.cluster.local`, nomi senza punto). Altrimenti un'estensione potrebbe dichiarare proprio l'API di kagent. I servizi
-  nel cluster sono una domanda aperta.
+- **`egress`** ammette solo origini esatte, senza caratteri jolly: `https` per i siti pubblici, `http` o `https` per i
+  servizi del cluster (vedi «I servizi del cluster»).
 - **`limits`** ha un tetto dell'installazione, che il manifest può solo abbassare: il tempo deve stare sotto quello che
   kagent concede al server MCP del core (30 secondi sulla macchina di prova), la dimensione sotto i 10 MiB del guest.
   CPU e memoria non ci sono: kagent non le applica per estensione (vincolo 6).
@@ -157,6 +177,22 @@ Il manifest entra nel catalogo con la versione, che resta immutabile, e la sua i
 registra il proprietario con `POST /api/v1/extensions`, e due `GET` lo rileggono. Le persone decidono in due momenti:
 **registrare** il manifest e **approvare lo statuto** che usa quella versione. In «cosa cambia» dell'approvazione
 compaiono i domini, le credenziali e gli strumenti delle versioni nuove.
+
+### I servizi del cluster
+
+L'installazione ha una lista delle origini interne ammesse, per esempio `http://radarr.arr.svc.cluster.local:7878`. Vuota,
+il valore predefinito, non ammette nulla. Un'estensione raggiunge un servizio del cluster solo se la stessa origine è
+**sia nel manifest sia nella lista**: il manifest dice ciò che serve, l'installazione ciò che concede.
+
+- **Una sola forma:** `<servizio>.<namespace>.svc.cluster.local`, con la porta. I nomi abbreviati (`.svc`, nomi senza punto)
+  si rifiutano ovunque, così lo stesso servizio non si può scrivere in due modi.
+- **Mai kagent, Substrate e Kompany.** L'installazione dichiara i loro namespace; se la lista ne contiene uno, i processi
+  non partono. Un'estensione che li dichiara è rifiutata comunque.
+- **Si controlla tre volte con la stessa funzione:** quando si registra il manifest, quando si applica lo statuto e a ogni
+  chiamata. Togliere un'origine dalla lista ferma le chiamate nuove al riavvio, senza aspettare un nuovo statuto. Il
+  codice è `origin_not_allowed`.
+
+Il servizio chiamato deve accettare il traffico dal gateway di kagent: la sua NetworkPolicy è compito di chi installa.
 
 ### Cosa scrive il core su kagent
 
@@ -174,6 +210,20 @@ vigore il core salva la revisione di ogni modello, come già fa per gli `Agent`.
 **Il valore della credenziale lo scrive chi installa,** nel `Secret` che il core nomina e non legge, come per le chiavi dei
 modelli. Se manca, il dispiegamento è rifiutato e il messaggio dice quale `Secret` e quale chiave servono. Inserirlo
 dall'interfaccia, con un core che può solo creare e cancellare `Secret`, è un passo successivo.
+
+### Riapplicare uno statuto
+
+Aggiornare kagent o il suo guest cambia le revisioni di `Agent` e modelli, e il core rifiuta ciò che non ha registrato. Il
+proprietario riapplica con `POST /api/v1/organizations/{id}/statute/reapply`, che porta la versione di partenza e un motivo.
+
+**È un salvataggio dello stesso documento:** nasce una versione nuova, approvata, con il suo dispiegamento. Così la strada
+per portare uno statuto in vigore resta una sola, le revisioni registrate restano immutabili, la versione precedente resta
+in vigore finché la nuova non è pronta, e lo storico dice chi ha riapplicato e perché. Far tornare «in attesa» la versione
+in vigore lascerebbe invece l'organizzazione senza statuto, e le sue revisioni andrebbero riscritte.
+
+Si riapplica solo una versione in vigore. Se l'ultima approvata è ancora in corso o è stata rifiutata la risposta è 409: nel
+primo caso si aspetta, nel secondo c'è già la riprova. Va fatto quando kagent ha finito di ripreparare i modelli; prima, il
+core registrerebbe la revisione vecchia e servirebbe riapplicare ancora.
 
 ### Una chiamata
 
@@ -204,6 +254,7 @@ testo vuoto.
 |---|---|---|
 | `extension_unreachable` | kagent o la sandbox non rispondono, o non c'è posto | sì |
 | `extension_changed` | ciò che gira non è ciò che è stato approvato | no, serve il proprietario |
+| `origin_not_allowed` | un'origine interna del manifest non è più nella lista dell'installazione | no, serve chi installa |
 | `tool_timeout` | superato il tempo massimo | a scelta dell'agente: nel 2.7 si legge soltanto |
 | `response_too_large` | superata la dimensione massima | con una richiesta più stretta |
 | `unsupported_content` | la risposta contiene solo dati non testuali | no |
@@ -235,8 +286,11 @@ il server non dovrebbe fare.
   la cancellerà alla fine; la scadenza di kagent resta come rete.
 - **Una sandbox guasta resta tale fino alla finestra successiva,** al più 30 minuti, e solo per quella sessione.
 - **Due linguaggi nel repository.** Il ponte è piccolo e senza stato, ma ha bisogno della sua CI.
-- **Aggiornare kagent o il suo guest cambia le revisioni dei modelli:** le chiamate si fermano con `extension_changed` finché
-  lo statuto non si riapplica. È voluto, ma va scritto nella procedura di aggiornamento.
+- **Aggiornare kagent o il suo guest ferma le chiamate** con `extension_changed` finché lo statuto non si riapplica. È voluto,
+  ma va scritto nella procedura di aggiornamento.
+- **Verso un servizio del cluster in `http` la credenziale viaggia in chiaro** fra gateway e servizio. Mettendolo in lista,
+  chi installa lo accetta.
+- **Ammettere un servizio interno chiede due passi,** lista e manifest, e un riavvio dei processi del core.
 
 ## Decisione
 
@@ -248,11 +302,17 @@ In attesa di Sossio. Le scelte da confermare:
 3. **Go per il ponte.**
 4. **Il server di GitHub come prima estensione,** con un token creato da Sossio.
 
+Sossio ha chiesto il 2026-12-19, commentando la proposta, di aggiungere i servizi del cluster ammessi da una lista
+dell'installazione e il comando per riapplicare uno statuto: «Sì, aggiorna l'ADR con entrambe le aggiunte». Riguarda il
+contenuto della proposta, non la sua accettazione.
+
 ## Conseguenze
 
 - All'accettazione, una modifica datata all'ADR 0004 (vincolo 5).
 - `kompany.kagent` aggiunge il client gRPC di sandbox, processi e file, con un fake nelle prove, e gli oggetti
   `SandboxTemplate` ed `EgressPolicy`. Il `Role` di `runs` si allarga a questi due tipi.
+- La configurazione aggiunge la lista delle origini interne, facoltativa, e i namespace di kagent, Substrate e Kompany,
+  obbligatori.
 - Una migrazione aggiunge il manifest alla versione del catalogo e la revisione salvata dei modelli. Gli strumenti del core
   non hanno un manifest.
 - Una prova di architettura verifica che il core non contenga il nome di nessuna estensione, e un'altra che `mcp` usi solo i
@@ -265,10 +325,10 @@ In attesa di Sossio. Le scelte da confermare:
 
 | Passo | Contenuto |
 |---|---|
-| 2.7a | Verifiche su un kagent di prova: un agente senza intestazione è rifiutato in `trusted-proxy` e accettato in `insecure`; il JWT senza firma del core funziona; il runtime degli agenti e `ResolveAgentIdentity` continuano a funzionare; cosa arriva al guest; `CreateSandbox` ripetuta. Cambia la configurazione di kagent: serve il permesso di Sossio |
-| 2.7b | Manifest: schema, validazione, catalogo, API, «cosa cambia» |
+| 2.7a | Verifiche su un kagent di prova: un agente senza intestazione è rifiutato in `trusted-proxy` e accettato in `insecure`; il JWT senza firma del core funziona; il runtime degli agenti e `ResolveAgentIdentity` continuano a funzionare; cosa arriva al guest; `CreateSandbox` ripetuta; un'uscita `http` verso un servizio del cluster, e verso kagent con un altro nome, in `http` e in `https`. Cambia la configurazione di kagent: serve il permesso di Sossio |
+| 2.7b | Manifest: schema, validazione, catalogo, API, «cosa cambia»; la lista delle origini interne |
 | 2.7c | Il ponte in Go, con le sue prove contro un server MCP finto, e la sua CI |
-| 2.7d | `runs` scrive e controlla `SandboxTemplate` ed `EgressPolicy`; il controllo `kagent_open` |
+| 2.7d | `runs` scrive e controlla `SandboxTemplate` ed `EgressPolicy`; il controllo `kagent_open`; il comando per riapplicare |
 | 2.7e | L'esecutore in `kompany mcp`, con un fake di kagent; prove di concorrenza sulla sandbox |
 | 2.7f | La suite su un kagent vero, a richiesta e mai in CI: agente, ammissione, ponte, GitHub. Pubblica un'immagine e usa un token: servono due permessi di Sossio |
 
@@ -278,7 +338,6 @@ Se il 2.7a smentisce uno dei fatti letti nel sorgente, l'ADR torna in discussion
 
 Nessuna blocca il 2.7b–2.7e.
 
-- **Estensioni verso servizi del cluster** (per esempio quelli di casa): come ammetterle senza aprire l'API di kagent.
 - **Gli strumenti che scrivono:** l'esito sconosciuto di una chiamata interrotta e l'approvazione registrata.
 - **Permessi per metodo nell'API di kagent:** proporli a monte toglierebbe al processo `mcp` poteri che non usa.
 - **Chi firma i pacchetti** e come si verifica: con il catalogo pubblico (domanda 1 dell'ADR 0011 di gllLab).
