@@ -1,6 +1,6 @@
 # ADR 0005 — Le estensioni: manifest, sandbox e ponte
 
-- **Stato:** proposto il 2026-12-19, in attesa di decisione
+- **Stato:** accettato il 2026-12-19 (proposto lo stesso giorno)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -294,7 +294,8 @@ il server non dovrebbe fare.
 
 ## Decisione
 
-In attesa di Sossio. Le scelte da confermare:
+Accettato da Sossio il 2026-12-19: «Accetto l'ADR». La decisione copre la raccomandazione, il piano 2.7a–2.7f e queste
+quattro scelte:
 
 1. **`trusted-proxy` come condizione di sicurezza** dell'installazione, con la perdita dell'interfaccia di kagent.
 2. **Il processo `mcp` esegue le chiamate,** e il vincolo 5 dell'ADR 0004 cambia in: «nessun segreto verso kagent e nessun
@@ -303,12 +304,15 @@ In attesa di Sossio. Le scelte da confermare:
 4. **Il server di GitHub come prima estensione,** con un token creato da Sossio.
 
 Sossio ha chiesto il 2026-12-19, commentando la proposta, di aggiungere i servizi del cluster ammessi da una lista
-dell'installazione e il comando per riapplicare uno statuto: «Sì, aggiorna l'ADR con entrambe le aggiunte». Riguarda il
-contenuto della proposta, non la sua accettazione.
+dell'installazione e il comando per riapplicare uno statuto: «Sì, aggiorna l'ADR con entrambe le aggiunte». Sono
+parte di ciò che ha accettato.
+
+Non copre i permessi che si chiedono a parte: cambiare la configurazione di kagent su `kagent-prova` (2.7a), pubblicare
+un'immagine e usare il token di GitHub (2.7f). Non copre nemmeno le domande aperte.
 
 ## Conseguenze
 
-- All'accettazione, una modifica datata all'ADR 0004 (vincolo 5).
+- L'ADR 0004 ha una modifica datata per il vincolo 5.
 - `kompany.kagent` aggiunge il client gRPC di sandbox, processi e file, con un fake nelle prove, e gli oggetti
   `SandboxTemplate` ed `EgressPolicy`. Il `Role` di `runs` si allarga a questi due tipi.
 - La configurazione aggiunge la lista delle origini interne, facoltativa, e i namespace di kagent, Substrate e Kompany,
