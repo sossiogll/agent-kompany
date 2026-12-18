@@ -17,6 +17,8 @@ dependencies = [
     "uvicorn==0.58.0",
     "argon2-cffi==25.1.0",
     "httpx==0.29.0",
+    "jsonschema==4.26.0",
+    "referencing==0.37.0",
 ]
 
 [project.optional-dependencies]

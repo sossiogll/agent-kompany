@@ -1,8 +1,14 @@
 import hashlib
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
+from referencing.jsonschema import DRAFT202012
 
 from kompany.catalog.errors import CatalogError, ErrorCode
 from kompany.catalog.types import Tool, ToolDeclaration
@@ -99,11 +105,41 @@ def _validate_input_schema(tool: str, schema: Mapping[str, Any]) -> dict[str, An
         faithful = False
     if not faithful:
         raise _invalid_schema(tool, "must contain only JSON values, without NUL characters")
+    try:
+        Draft202012Validator.check_schema(stored)
+        resolver = Registry().resolver_with_root(DRAFT202012.create_resource(stored))
+        for reference in _references(stored):
+            resolver.lookup(reference)
+    except (SchemaError, RecursionError):
+        raise _invalid_schema(tool, "must be a valid JSON Schema (draft 2020-12)") from None
+    except Unresolvable:
+        raise _invalid_schema(tool, "must only refer to definitions it contains") from None
     if len(text.encode()) > MAX_INPUT_SCHEMA_BYTES:
         raise CatalogError(
             ErrorCode.INPUT_SCHEMA_TOO_LARGE, f"the input schema of tool {tool!r} must be at most {MAX_INPUT_SCHEMA_BYTES} bytes"
         )
     return stored
+
+
+def input_validator(schema: Mapping[str, Any]) -> Draft202012Validator:
+    """Checks arguments against an input schema of the catalog.
+
+    The registry is empty on purpose: the default one downloads a `$ref` it does not know, and an extension could make
+    the core call any address from inside the cluster.
+    """
+    return Draft202012Validator(schema, registry=Registry())
+
+
+def _references(value: Any) -> Iterator[str]:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in ("$ref", "$dynamicRef") and isinstance(item, str):
+                yield item
+            else:
+                yield from _references(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _references(item)
 
 
 def _invalid_schema(tool: str, reason: str) -> CatalogError:

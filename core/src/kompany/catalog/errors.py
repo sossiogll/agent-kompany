@@ -6,6 +6,7 @@ class ErrorCode(StrEnum):
     RESERVED_EXTENSION_NAME = "reserved_extension_name"
     INVALID_VERSION = "invalid_version"
     INVALID_TOOL_NAME = "invalid_tool_name"
+    EXPOSED_NAME_TOO_LONG = "exposed_name_too_long"
     DUPLICATE_TOOL = "duplicate_tool"
     NO_TOOLS = "no_tools"
     TOO_MANY_TOOLS = "too_many_tools"

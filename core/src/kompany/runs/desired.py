@@ -2,6 +2,7 @@
 from typing import Any
 from uuid import UUID
 
+from kompany.catalog import exposed_name
 from kompany.kagent import AgentSpec, agent_name
 
 MANAGED_BY = {"app.kubernetes.io/managed-by": "kompany"}
@@ -13,15 +14,6 @@ PHASE_ANNOTATION = "kompany/phase"
 def selector(organization_id: UUID) -> dict[str, str]:
     """The labels of every Agent the core manages for an organization: it never touches an object without them."""
     return {**MANAGED_BY, ORGANIZATION_LABEL: str(organization_id)}
-
-
-def exposed_name(tool_id: str) -> str:
-    """The name under which the MCP server shows a statute tool to the model.
-
-    The statute id for now. The names the server exposes are decided with the server itself, and this function is where
-    that decision will live; nothing else maps a tool id to what the model sees.
-    """
-    return tool_id
 
 
 def desired_agents(organization_id: UUID, document: dict[str, Any]) -> list[AgentSpec]:

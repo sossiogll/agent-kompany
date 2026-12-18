@@ -88,6 +88,14 @@ def test_other_versions_and_extensions_are_independent(engine):
         ("files", "1", [], ErrorCode.NO_TOOLS),
         ("files", "1", [READ, READ], ErrorCode.DUPLICATE_TOOL),
         ("files", "1", [READ, ToolDeclaration("bad", "", {"type": "string"})], ErrorCode.INVALID_INPUT_SCHEMA),
+        (
+            "files",
+            "1",
+            [READ, ToolDeclaration("bad", "", {"type": "object", "properties": {"a": {"type": "bogus"}}})],
+            ErrorCode.INVALID_INPUT_SCHEMA,
+        ),
+        ("files", "1", [READ, ToolDeclaration("a" * 42, "", {"type": "object"})], ErrorCode.EXPOSED_NAME_TOO_LONG),
+        ("a" * 40, "1", [ToolDeclaration("b" * 7, "", {"type": "object"})], ErrorCode.EXPOSED_NAME_TOO_LONG),
     ],
 )
 def test_a_refused_declaration_writes_nothing(engine, extension, version, tools, code):
@@ -95,6 +103,22 @@ def test_a_refused_declaration_writes_nothing(engine, extension, version, tools,
         register(engine, tools, version=version, extension=extension)
     assert error.value.code == code
     assert counts(engine) == {"extension_version": 0, "catalog_tool": 0, "catalog_tool_parameter": 0, "event": 0}
+
+
+def test_an_exposed_name_of_the_limit_is_accepted_and_one_more_character_is_not(engine):
+    assert register(engine, [ToolDeclaration("a" * 41, "", {"type": "object"})]).created is True
+    with pytest.raises(CatalogError) as error:
+        register(engine, [ToolDeclaration("a" * 42, "", {"type": "object"})], version="2.0.0")
+    assert error.value.code == ErrorCode.EXPOSED_NAME_TOO_LONG
+
+
+def test_the_database_accepts_an_exposed_name_of_the_limit_and_refuses_one_more_character(engine):
+    register(engine, [READ])
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', repeat('a', 41), '', '{}')"))
+    with engine.connect() as connection:
+        with pytest.raises(DBAPIError, match="catalog_tool_exposed_name_length"):
+            connection.execute(text("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', repeat('a', 42), '', '{}')"))
 
 
 def test_a_naive_time_is_refused(engine):

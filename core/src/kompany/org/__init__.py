@@ -20,7 +20,7 @@ from kompany.org.document import MAX_DOCUMENT_BYTES, Statute, parse_document, st
 from kompany.org.errors import ErrorCode, StatuteError
 from kompany.org.organization import Organization, create_organization, get_organization, list_organizations
 from kompany.org.proposals import Preview, Proposal, preview, propose
-from kompany.org.statute import read_statute, write_statute
+from kompany.org.statute import canonical_value, read_statute, write_statute
 
 __all__ = [
     "MAX_DOCUMENT_BYTES",
@@ -39,6 +39,7 @@ __all__ = [
     "approve",
     "approved_version",
     "approved_versions",
+    "canonical_value",
     "changes",
     "create_organization",
     "deployment",

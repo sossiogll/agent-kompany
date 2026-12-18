@@ -6,10 +6,11 @@ PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "runs", "api", "cli")
+LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "runs", "mcp", "api", "cli")
 
-# What a layer must not import although it sits above it: the API reads the database and never talks to kagent.
-FORBIDDEN_IMPORTS = {"api": ("kagent", "runs")}
+# What a layer must not import although it sits above it: the API reads the database and never talks to kagent, and the
+# MCP server admits calls from the database alone: it neither applies a statute nor shares anything with the API.
+FORBIDDEN_IMPORTS = {"api": ("kagent", "runs", "mcp"), "mcp": ("runs", "api")}
 
 # Only psycopg is allowed: tests must hit the same engine as production.
 FORBIDDEN_DRIVERS = {
@@ -76,7 +77,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -149,3 +150,20 @@ def test_checker_keeps_the_api_away_from_kagent_and_the_runs():
     assert violations({"api/routes.py": "from kompany import kagent"})
     assert violations({"api/routes.py": "from ..runs.apply import apply_version"})
     assert violations({"cli.py": "from kompany.runs import apply_version\nfrom kompany.kagent import AgentSpec"}) == []
+
+
+def test_checker_puts_the_mcp_layer_above_the_runs_and_below_the_api():
+    assert violations({"runs/apply.py": "from kompany.mcp import admit"})
+    assert violations({"org/approvals.py": "from kompany.mcp import admit"})
+    assert violations({"mcp/admission.py": "from kompany.cli import main"})
+    assert violations({"mcp/admission.py": "from kompany.catalog import tool_id\nfrom kompany.org import canonical_value"}) == []
+
+
+def test_checker_keeps_the_mcp_layer_apart_from_the_runs_and_the_api():
+    assert violations({"mcp/admission.py": "from kompany.runs import desired_agents"})
+    assert violations({"mcp/admission.py": "from kompany import runs"})
+    assert violations({"mcp/admission.py": "from ..runs.desired import selector"})
+    assert violations({"mcp/admission.py": "from kompany.api import create_app"})
+    assert violations({"api/routes.py": "from kompany.mcp import admit"})
+    assert violations({"api/routes.py": "from ..mcp.admission import admit"})
+    assert violations({"cli.py": "from kompany.mcp import admit\nfrom kompany.runs import apply_version"}) == []

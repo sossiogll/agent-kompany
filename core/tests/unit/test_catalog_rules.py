@@ -1,4 +1,5 @@
 import pytest
+from referencing.exceptions import Unresolvable
 
 from kompany.catalog import CatalogError, ErrorCode, ToolDeclaration
 from kompany.catalog.validation import (
@@ -7,6 +8,7 @@ from kompany.catalog.validation import (
     MAX_PARAMETER_NAME,
     MAX_TOOLS,
     content_hash,
+    input_validator,
     validate_extension,
     validate_tools,
     validate_version,
@@ -104,10 +106,38 @@ def test_description_boundary():
         {"type": "object", "properties": {"a": {"default": object()}}},
         {"type": "object", "properties": {"a": {"default": {1: "x"}}}},
         {"type": "object", "properties": {"a": {"description": "bad \x00 text"}}},
+        {"type": "object", "properties": {"a": {"type": "bogus"}}},
+        {"type": "object", "properties": {"a": {"type": 3}}},
+        {"type": "object", "properties": {"a": {"minimum": "x"}}},
+        {"type": "object", "properties": {"a": {"pattern": 1}}},
+        {"type": "object", "required": ["a", "a"], "properties": {"a": {}}},
+        {"type": "object", "properties": {"a": {"$ref": "http://internal.example/schema"}}},
+        {"type": "object", "properties": {"a": {"anyOf": [{"$ref": "other.json"}]}}},
+        {"type": "object", "properties": {"a": {"$ref": "#/$defs/missing"}}},
     ],
 )
 def test_invalid_input_schemas(schema):
     assert code_of(validate_tools, [tool(schema=schema)]) == ErrorCode.INVALID_INPUT_SCHEMA
+
+
+def test_a_schema_may_refer_to_its_own_definitions():
+    schema = {"type": "object", "properties": {"a": {"$ref": "#/$defs/word"}}, "$defs": {"word": {"type": "string"}}}
+    (validated,) = validate_tools([tool(schema=schema)])
+    assert input_validator(validated.input_schema).is_valid({"a": "x"})
+    assert not input_validator(validated.input_schema).is_valid({"a": 1})
+
+
+def test_a_property_may_be_called_ref():
+    validate_tools([tool(schema={"type": "object", "properties": {"$ref": {"type": "string"}}})])
+
+
+def test_validating_arguments_never_downloads_a_schema(monkeypatch):
+    asked = []
+    monkeypatch.setattr("urllib.request.urlopen", lambda *args, **options: asked.append(args))
+    schema = {"type": "object", "properties": {"a": {"$ref": "http://internal.example/schema"}}}
+    with pytest.raises(Unresolvable):
+        input_validator(schema).is_valid({"a": 1})
+    assert asked == []
 
 
 def test_deeply_nested_schema_is_refused_not_crashed():

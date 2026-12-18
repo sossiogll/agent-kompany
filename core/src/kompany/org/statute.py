@@ -140,7 +140,7 @@ def read_statute(connection: Connection, organization_id: UUID) -> dict[str, Any
         caps.setdefault((row["extension"], row["tool"]), []).append({"max": row["max"], "per": row["period"]})
     arguments: dict[tuple[str, str], dict[str, Any]] = {}
     for row in _rows(connection, argument_rule, organization_id):
-        arguments.setdefault((row["extension"], row["tool"]), {})[row["parameter"]] = {"one_of": _canonical(row["allowed"])}
+        arguments.setdefault((row["extension"], row["tool"]), {})[row["parameter"]] = {"one_of": canonical_value(row["allowed"])}
     audiences: dict[str, list[str]] = {}
     for row in _rows(connection, goal_audience, organization_id):
         audiences.setdefault(row["goal_id"], []).append(row["agent_id"])
@@ -177,7 +177,7 @@ def read_statute(connection: Connection, organization_id: UUID) -> dict[str, Any
         },
         "budget": {
             "currency": settings["budget_currency"],
-            "monthly": _canonical(settings["budget_monthly"]),
+            "monthly": canonical_value(settings["budget_monthly"]),
             "unknown_cost": settings["unknown_cost"],
         },
         "approver": settings["approver"],
@@ -249,7 +249,7 @@ def _goal_document(row: Any, audiences: dict[str, list[str]]) -> dict[str, Any]:
         "title": row["title"],
         "description": row["description"],
         "deadline": None if row["deadline"] is None else row["deadline"].isoformat(),
-        "target": None if row["target_kind"] is None else {row["target_kind"]: _canonical(row["target_value"])},
+        "target": None if row["target_kind"] is None else {row["target_kind"]: canonical_value(row["target_value"])},
         "measure": None
         if row["measure_phase"] is None
         else {"phase": row["measure_phase"], "tool": f"{row['measure_extension']}.{row['measure_tool']}"},
@@ -260,14 +260,14 @@ def _goal_document(row: Any, audiences: dict[str, list[str]]) -> dict[str, Any]:
     }
 
 
-def _canonical(value: Any) -> Any:
+def canonical_value(value: Any) -> Any:
     """Numbers in one form: a whole number is an int, any other a float, wherever it sits in the value."""
     if isinstance(value, Decimal):
         return canonical_number(value)
     if isinstance(value, float):
         return int(value) if value.is_integer() else value
     if isinstance(value, list):
-        return [_canonical(item) for item in value]
+        return [canonical_value(item) for item in value]
     if isinstance(value, dict):
-        return {key: _canonical(item) for key, item in value.items()}
+        return {key: canonical_value(item) for key, item in value.items()}
     return value

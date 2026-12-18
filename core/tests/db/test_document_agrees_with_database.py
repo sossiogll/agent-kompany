@@ -119,16 +119,18 @@ FIELDS = [
 # uses one the catalog cannot hold is refused for the missing reference. (names for `document`, for the one beyond the
 # boundary, the path of the refusal, the database's answer)
 LONG_PARAMETER = "p" * 128
+# An extension and a tool accepted here are as long as the catalog can hold: it also limits the two together, to the 48
+# characters of the name the model sees, so the length either could have alone is never reached.
 NAMES = [
     ({"agent": "a" + "b" * 30}, {"agent": "a" + "b" * 31}, "agents[0].id", INVALID),
     ({"agent": "a-1"}, {"agent": "Dev"}, "agents[0].id", INVALID),
     ({"agent": "a"}, {"agent": "a_b"}, "agents[0].id", INVALID),
-    ({"extension": "a" + "b" * 62}, {"extension": "a" + "b" * 63}, "extensions." + "a" + "b" * 63, MISSING),
+    ({"extension": "a" + "b" * 44, "tool": "t"}, {"extension": "a" + "b" * 63}, "extensions." + "a" + "b" * 63, MISSING),
     ({"extension": "a-1"}, {"extension": "Github"}, "extensions.Github", MISSING),
     ({"extension": "a"}, {"extension": "1a"}, "extensions.1a", MISSING),
     ({"version": "A" + "." * 63}, {"version": "A" + "." * 64}, "extensions.github", MISSING),
     ({"version": "0+-."}, {"version": "-1.0"}, "extensions.github", MISSING),
-    ({"tool": "t" * 64}, {"tool": "t" * 65}, "actions.github." + "t" * 65, MISSING),
+    ({"tool": "t" * 40}, {"tool": "t" * 65}, "actions.github." + "t" * 65, MISSING),
     ({"tool": "A_b-9"}, {"tool": "a.b"}, "actions.github.a.b", MISSING),
     ({"tool": "t"}, {"tool": ""}, "actions.github.", MISSING),
     ({"parameter": LONG_PARAMETER}, {"parameter": LONG_PARAMETER + "p"}, "actions.github.get_issue.arguments." + LONG_PARAMETER + "p", MISSING),

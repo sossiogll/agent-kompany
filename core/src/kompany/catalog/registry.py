@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from kompany import ledger
 from kompany.catalog.errors import CatalogError, ErrorCode
+from kompany.catalog.names import validate_exposed_names
 from kompany.catalog.types import ExtensionVersion, Registered, Tool, ToolDeclaration
 from kompany.catalog.validation import content_hash, validate_extension, validate_tools, validate_version
 from kompany.storage.tables import catalog_tool, catalog_tool_parameter, extension_version
@@ -22,6 +23,7 @@ def register_version(
     validate_extension(extension)
     validate_version(version)
     validated = validate_tools(tools)
+    validate_exposed_names(extension, validated)
     digest = content_hash(validated)
 
     # The primary key decides concurrent registrations: the losers wait for the winner and then find its row.

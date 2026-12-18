@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from kompany.kagent import agent_name
-from kompany.runs import desired_agents, exposed_name, selector
+from kompany.runs import desired_agents, selector
 
 ORG = UUID("11111111-2222-3333-4444-555555555555")
 
@@ -16,10 +16,10 @@ def test_the_adr_example_gives_one_agent_per_phase(adr_example):
     phases = by_phase(specs)
     analysis, delivery = phases["analysis"], phases["delivery"]
     assert analysis.name == agent_name(str(ORG), "dev", "analysis")
-    assert analysis.free_tools == ("github.count_open_issues", "github.get_issue")
+    assert analysis.free_tools == ("github__count_open_issues", "github__get_issue")
     assert analysis.approval_tools == ()
-    assert delivery.free_tools == ("github.get_issue",)
-    assert delivery.approval_tools == ("github.create_pull_request",)
+    assert delivery.free_tools == ("github__get_issue",)
+    assert delivery.approval_tools == ("github__create_pull_request",)
     assert analysis.system_prompt == "# Sviluppatore\n\nTesto libero: chi è e come lavora."
     assert analysis.model_config == "default-model-config"
     assert analysis.labels == {"app.kubernetes.io/managed-by": "kompany", "kompany/organization": str(ORG)}
@@ -35,17 +35,17 @@ def test_a_forbidden_tool_is_left_out(adr_example):
     document = adr_example
     document["actions"]["github.get_issue"]["class"] = "forbidden"
     phases = by_phase(desired_agents(ORG, document))
-    assert phases["analysis"].free_tools == ("github.count_open_issues",)
+    assert phases["analysis"].free_tools == ("github__count_open_issues",)
     assert phases["delivery"].free_tools == ()
-    assert "github.get_issue" not in phases["delivery"].approval_tools
+    assert "github__get_issue" not in phases["delivery"].approval_tools
 
 
 def test_the_tools_are_split_by_the_class_of_their_action(adr_example):
     document = adr_example
     document["actions"]["github.get_issue"]["class"] = "approval"
     phases = by_phase(desired_agents(ORG, document))
-    assert phases["analysis"].free_tools == ("github.count_open_issues",)
-    assert phases["analysis"].approval_tools == ("github.get_issue",)
+    assert phases["analysis"].free_tools == ("github__count_open_issues",)
+    assert phases["analysis"].approval_tools == ("github__get_issue",)
 
 
 def test_an_agent_with_no_tools_in_a_phase_still_has_its_agent(adr_example):
@@ -86,7 +86,3 @@ def test_the_organization_is_part_of_the_name(adr_example):
     assert not {s.name for s in desired_agents(ORG, adr_example)} & {
         s.name for s in desired_agents(other, adr_example)
     }
-
-
-def test_the_exposed_name_is_the_statute_id_for_now():
-    assert exposed_name("github.get_issue") == "github.get_issue"
