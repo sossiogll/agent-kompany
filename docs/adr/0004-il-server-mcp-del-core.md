@@ -221,3 +221,16 @@ strumenti, una sessione. Tutto è stato cancellato alla fine.
   documentazione di kagent dice che è rifiutato).
 
 Il 2.6b può partire senza cambiare l'ADR.
+
+### 2026-12-18: lo schema degli strumenti nel catalogo
+
+Precisazioni emerse scrivendo l'ammissione (passo 2.6b); la decisione non cambia.
+
+- **Il catalogo rifiuta uno schema che non è un JSON Schema valido** (draft 2020-12): deve poter validare gli argomenti
+  di ogni chiamata, e scoprirlo alla chiamata sarebbe tardi.
+- **Uno schema può riferirsi solo a definizioni che contiene.** La libreria di validazione, lasciata com'è, scarica un
+  `$ref` che non conosce (provato con `jsonschema` 4.26.0): il manifest di un'estensione farebbe chiamare al core un
+  indirizzo a sua scelta, da dentro il cluster. Il catalogo rifiuta il riferimento e la validazione non usa mai la rete.
+- **Ciò che non si riesce a controllare si rifiuta:** uno schema che si riferisce a sé stesso senza fine dà
+  `invalid_arguments`.
+- **`tool_call` registra anche un nome che non è uno strumento:** estensione e strumento restano vuoti insieme.

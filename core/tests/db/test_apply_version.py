@@ -6,6 +6,7 @@ from sqlalchemy import text
 from support import NOW, agent, approve_next, events, minimal_with, policy_kinds, rows
 from support_kagent import FakeKagent
 
+from kompany.catalog import exposed_name
 from kompany.config import KagentSettings
 from kompany.kagent import AgentSpec, KagentError, KagentErrorCode, agent_name, render
 from kompany.org import approved_version, deployment, deployments
@@ -79,7 +80,7 @@ def test_the_first_statute_comes_into_force_with_what_kagent_prepared(engine, or
     assert outcome == Outcome(Result.IN_FORCE)
     assert (read(engine, org, version).state, read(engine, org, version).in_force_at) == ("in_force", NOW)
     assert recorded(engine) == [
-        (version, "dev", "plan", name, kagent.revision(name), {"free": [FREE], "approval": [APPROVAL]})
+        (version, "dev", "plan", name, kagent.revision(name), {"free": [exposed_name(FREE)], "approval": [exposed_name(APPROVAL)]})
     ]
     assert events(engine)[-1] == (
         "org.policy_in_force",
@@ -106,8 +107,8 @@ def test_a_second_version_supersedes_the_first_in_force(engine, org, owner):
     assert outcome == Outcome(Result.IN_FORCE)
     assert (read(engine, org, first).state, read(engine, org, second).state) == ("superseded", "in_force")
     assert [(row[0], row[5]) for row in recorded(engine)] == [
-        (first, {"free": [FREE], "approval": [APPROVAL]}),
-        (second, {"free": [FREE], "approval": []}),
+        (first, {"free": [exposed_name(FREE)], "approval": [exposed_name(APPROVAL)]}),
+        (second, {"free": [exposed_name(FREE)], "approval": []}),
     ]
     assert recorded(engine)[0][4] != recorded(engine)[1][4]
     assert kagent.objects[name]["metadata"]["generation"] == 2

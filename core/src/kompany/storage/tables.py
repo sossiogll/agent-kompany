@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Identity,
     Index,
     Integer,
     MetaData,
@@ -112,6 +113,7 @@ catalog_tool = Table(
     CheckConstraint("name ~ '^[A-Za-z0-9_-]{1,64}$'"),
     CheckConstraint("char_length(description) <= 4096"),
     CheckConstraint("jsonb_typeof(input_schema) = 'object'"),
+    CheckConstraint("char_length(extension) + 2 + char_length(name) <= 48", name="catalog_tool_exposed_name_length"),
 )
 
 catalog_tool_parameter = Table(
@@ -498,4 +500,35 @@ agent_revision = Table(
     CheckConstraint("char_length(revision) BETWEEN 1 AND 128"),
     CheckConstraint("jsonb_typeof(tools) = 'object'"),
     Index("agent_revision_lookup", "kagent_name", "revision"),
+)
+
+# Mirrors the migration; the trigger that refuses an UPDATE lives there.
+tool_call = Table(
+    "tool_call",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("organization_id", Uuid, ForeignKey(organization.c.id, ondelete="CASCADE"), nullable=False),
+    Column("agent_id", Text, nullable=False),
+    Column("phase_id", Text, nullable=False),
+    Column("session_id", Text, nullable=False),
+    Column("revision", Text, nullable=False),
+    Column("extension", Text),
+    Column("tool", Text),
+    Column("arguments_hash", Text, nullable=False),
+    Column("admitted", Boolean, nullable=False),
+    Column("code", Text),
+    Column("called_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint(f"agent_id {ID}"),
+    CheckConstraint(f"phase_id {ID}"),
+    CheckConstraint("char_length(session_id) BETWEEN 1 AND 128"),
+    CheckConstraint("char_length(revision) BETWEEN 1 AND 128"),
+    CheckConstraint("extension ~ '^[a-z][a-z0-9-]{0,62}$'"),
+    CheckConstraint("tool ~ '^[A-Za-z0-9_-]{1,64}$'"),
+    CheckConstraint("arguments_hash ~ '^[0-9a-f]{64}$'"),
+    CheckConstraint("code ~ '^[a-z][a-z_]{0,63}$'"),
+    CheckConstraint("admitted = (code IS NULL)"),
+    CheckConstraint("(extension IS NULL) = (tool IS NULL)"),
+    Index(
+        "tool_call_caps", "organization_id", "extension", "tool", "called_at", postgresql_where=text("admitted")
+    ),
 )

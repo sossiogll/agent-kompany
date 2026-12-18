@@ -46,6 +46,17 @@ once it is in force. A rejection (kagent refused the agents) stays until the own
 `POST .../statute/versions/{version}/deployment/retry`, which puts the latest version back to `pending` from its first
 attempt and wakes the `runs` process; any other state answers 409 `not_rejected`.
 
+A tool is shown to the model as `<extension>__<tool>` (`github__get_issue`), at most 48 characters, because some providers
+refuse a dot and a harness prefixes the name; the catalog refuses a tool whose name would be longer, and an input schema
+that is not a valid JSON Schema (draft 2020-12) or refers to anything outside itself: the core never downloads a schema.
+`kompany.mcp` decides whether a call may go through, on the statute
+approved now: the tool must be in the revision of the session and still granted to the agent in its phase; then come its
+class (`forbidden` is not granted, `approval` is refused until approvals are recorded), the arguments against the
+input schema, the values a rule allows (compared as canonical JSON, so `true` is not `1`) and the caps, each a moving
+window of 1 hour, 24 hours, 7 days or 30 days over the admitted calls of the organization, counted under a lock so
+two calls at once cannot both take the last place. The first check that fails decides. Every decision, admitted or
+refused with its code, is a row of `tool_call`; the arguments are never stored nor logged, only their hash.
+
 A request body is at most 524288 bytes, whatever the route: a larger one is refused with 413 `request_too_large`, by its
 declared length before it is read and, when there is none or it is false, by counting what arrives. A statute document
 is at most 262144 bytes of canonical JSON.
