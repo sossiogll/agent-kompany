@@ -44,3 +44,8 @@ permitted by section 7(b) and 7(c) of the GNU Affero General Public License vers
    version that users interact with through a network must offer them its corresponding
    source. The "About" page carrying the attribution is the natural place for that
    link.
+
+## Third-party files
+
+`core/src/kompany/kagent/agent_identity.proto` comes from kagent v1.0.2 and is used under the Apache License 2.0
+([LICENSE](https://github.com/kagent-dev/kagent/blob/v1.0.2/LICENSE)); `agent_identity_pb2.py` is generated from it.

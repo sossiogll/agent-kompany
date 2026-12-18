@@ -17,9 +17,16 @@ FORBIDDEN_DRIVERS = {
     "sqlite3", "aiosqlite", "psycopg2", "asyncpg", "pg8000", "pymysql", "MySQLdb", "oracledb", "cx_Oracle", "pyodbc",
 }
 
-# Password hashing has one home, so a second scheme cannot appear beside it.
-PASSWORD_HASHING_LAYER = "access"
-PASSWORD_HASHING_LIBRARY = "argon2"
+# Each of these libraries has one home, so a second one cannot appear beside it: password hashing in `access`, gRPC and
+# protobuf (the way to kagent) in `kagent`, tokens and the MCP SDK in `mcp`.
+LIBRARY_LAYERS = {
+    "argon2": "access",
+    "grpc": "kagent",
+    "google": "kagent",
+    "jwt": "mcp",
+    "mcp": "mcp",
+    "mcp_types": "mcp",
+}
 
 
 def _imports(tree: ast.AST, package: list[str]) -> Iterator[list[str]]:
@@ -54,8 +61,8 @@ def violations(sources: dict[str, str]) -> list[str]:
         for imported in _imports(ast.parse(code), package):
             if imported[0] in FORBIDDEN_DRIVERS:
                 found.append(f"{path}: imports forbidden driver {imported[0]}")
-            if imported[0] == PASSWORD_HASHING_LIBRARY and layer != PASSWORD_HASHING_LAYER:
-                found.append(f"{path}: imports {PASSWORD_HASHING_LIBRARY} outside the {PASSWORD_HASHING_LAYER} layer")
+            if LIBRARY_LAYERS.get(imported[0], layer) != layer:
+                found.append(f"{path}: imports {imported[0]} outside the {LIBRARY_LAYERS[imported[0]]} layer")
             if imported[0] == PACKAGE and len(imported) > 1:
                 target = imported[1]
                 if target not in LAYERS:
@@ -77,7 +84,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -109,6 +116,26 @@ def test_checker_confines_argon2_to_the_access_layer():
     assert violations({"api/routes.py": "from argon2 import PasswordHasher"})
     assert violations({"ledger/log.py": "import argon2"})
     assert violations({"access/passwords.py": "from argon2 import PasswordHasher"}) == []
+
+
+def test_checker_confines_grpc_and_protobuf_to_the_kagent_layer():
+    assert violations({"mcp/server.py": "import grpc"})
+    assert violations({"runs/apply.py": "from grpc import StatusCode"})
+    assert violations({"mcp/server.py": "from google.protobuf import message"})
+    assert violations({"kagent/identity.py": "import grpc\nfrom google.protobuf import message"}) == []
+
+
+def test_checker_confines_the_token_library_and_the_sdk_to_the_mcp_layer():
+    assert violations({"api/routes.py": "import jwt"})
+    assert violations({"access/sessions.py": "from jwt import PyJWKClient"})
+    assert violations({"api/routes.py": "from mcp.server import Server"})
+    assert violations({"kagent/identity.py": "import mcp_types"})
+    assert violations({"mcp/server.py": "import jwt\nfrom mcp.server import Server\nimport mcp_types"}) == []
+
+
+def test_the_sdk_is_not_taken_for_the_mcp_layer_of_the_package():
+    assert violations({"mcp/server.py": "from kompany.mcp.errors import ServerCode\nfrom .errors import ServerCode"}) == []
+    assert violations({"cli.py": "from kompany.mcp import admit\nfrom kompany import mcp"}) == []
 
 
 def test_checker_keeps_the_api_above_access_and_below_the_cli():

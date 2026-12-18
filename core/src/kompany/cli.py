@@ -16,11 +16,14 @@ from kompany.config import (
     ApiSettings,
     ConfigError,
     KagentSettings,
+    McpSettings,
     load_api_settings,
     load_kagent_settings,
+    load_mcp_settings,
     load_settings,
 )
-from kompany.kagent import HttpKagent
+from kompany.kagent import GrpcAgentIdentities, HttpKagent
+from kompany.mcp import NoExecutor, TokenVerifier, create_mcp_app
 from kompany.runs import run
 from kompany.storage.engine import create_engine
 from kompany.storage.migrate import upgrade
@@ -29,6 +32,8 @@ from kompany.storage.migrate import upgrade
 # How long one request to Kubernetes may take, in seconds: long enough for a slow API server, short enough that an
 # attempt against one that does not answer is postponed within the minute.
 KAGENT_REQUEST_TIMEOUT = 30
+# How many requests the MCP server holds at once: beyond it uvicorn answers 503 rather than queue without end.
+MCP_CONCURRENCY = 100
 
 
 def _serve(settings: ApiSettings, engine: Engine) -> None:
@@ -66,12 +71,29 @@ def _apply_statutes(kagent_settings: KagentSettings, engine: Engine) -> None:
             signal.signal(number, handler)
 
 
+def _serve_tools(settings: McpSettings, engine: Engine) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # The SDK logs a line for every request it ends, which says nothing the core does not log better.
+    logging.getLogger("mcp").setLevel(logging.WARNING)
+    verifier = TokenVerifier(settings.issuer, settings.audience, settings.jwks_url, settings.ca_file)
+    with GrpcAgentIdentities(settings.kagent_address, settings.kagent_timeout) as identities:
+        uvicorn.run(
+            create_mcp_app(settings, engine, verifier, identities, NoExecutor()),
+            host=settings.listen_host,
+            port=settings.listen_port,
+            proxy_headers=False,
+            access_log=False,
+            limit_concurrency=MCP_CONCURRENCY,
+        )
+
+
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kompany")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate", help="apply database migrations up to head")
     commands.add_parser("api", help="apply migrations and serve the API")
     commands.add_parser("runs", help="apply migrations and apply approved statutes to kagent")
+    commands.add_parser("mcp", help="apply migrations and serve the tools to the agents")
     commands.add_parser("openapi", help="print the OpenAPI schema")
     command = parser.parse_args(argv).command
 
@@ -82,7 +104,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
 
     environ = os.environ if environ is None else environ
     try:
-        settings = load_api_settings(environ) if command == "api" else load_settings(environ)
+        settings = {"api": load_api_settings, "mcp": load_mcp_settings}.get(command, load_settings)(environ)
         kagent_settings = load_kagent_settings(environ) if command == "runs" else None
     except ConfigError as error:
         print(f"kompany: {error}", file=sys.stderr)
@@ -93,6 +115,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         upgrade(engine)
         if command == "api":
             _serve(settings, engine)
+        elif command == "mcp":
+            _serve_tools(settings, engine)
         elif command == "runs":
             _apply_statutes(kagent_settings, engine)
     finally:

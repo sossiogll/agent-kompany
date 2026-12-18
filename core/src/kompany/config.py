@@ -13,9 +13,20 @@ KUBERNETES_API_URL_VARIABLE = "KOMPANY_KUBERNETES_API_URL"
 KUBERNETES_TOKEN_FILE_VARIABLE = "KOMPANY_KUBERNETES_TOKEN_FILE"
 KUBERNETES_CA_FILE_VARIABLE = "KOMPANY_KUBERNETES_CA_FILE"
 KAGENT_READY_TIMEOUT_VARIABLE = "KOMPANY_KAGENT_READY_TIMEOUT"
-KUBERNETES_API_URL_PREFIX = "https://"
+MCP_LISTEN_VARIABLE = "KOMPANY_MCP_LISTEN"
+IDP_ISSUER_VARIABLE = "KOMPANY_IDP_ISSUER"
+IDP_JWKS_URL_VARIABLE = "KOMPANY_IDP_JWKS_URL"
+IDP_CA_FILE_VARIABLE = "KOMPANY_IDP_CA_FILE"
+MCP_AUDIENCE_VARIABLE = "KOMPANY_MCP_AUDIENCE"
+KAGENT_GRPC_ADDRESS_VARIABLE = "KOMPANY_KAGENT_GRPC_ADDRESS"
+KAGENT_GRPC_TIMEOUT_VARIABLE = "KOMPANY_KAGENT_GRPC_TIMEOUT"
 MIN_READY_TIMEOUT = 1
 MAX_READY_TIMEOUT = 3600
+HTTPS_PREFIX = "https://"
+MIN_GRPC_TIMEOUT = 1
+MAX_GRPC_TIMEOUT = 30
+# The audiences of kagent's own services: a token any agent holds for them would pass here if the core accepted them.
+KAGENT_AUDIENCES = ("kagent-agent-info", "kagent-runtime")
 
 # Kubernetes names: a DNS-1123 label (a namespace) and subdomain (the other objects), as the API server checks them.
 DNS_LABEL = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")
@@ -45,6 +56,22 @@ class ApiSettings(Settings):
 
 
 @dataclass(frozen=True)
+class McpSettings(Settings):
+    listen_host: str
+    listen_port: int
+    # Who signs the tokens of the sessions, where its keys are, the CA that vouches for the server that gives them, and
+    # the audience a token must name to be meant for the core.
+    issuer: str
+    jwks_url: str
+    ca_file: str
+    audience: str
+    kagent_address: str
+    # How long one question to kagent may take, in seconds.
+    kagent_timeout: int
+    kagent_namespace: str
+
+
+@dataclass(frozen=True)
 class KagentSettings:
     """Where the agents live and how to reach the Kubernetes that holds them; every value is required."""
 
@@ -71,11 +98,11 @@ def _database_url(environ: Mapping[str, str]) -> str:
     return database_url
 
 
-def _listen(value: str) -> tuple[str, int]:
-    host, _, port = value.rpartition(":")
+def _listen(environ: Mapping[str, str], variable: str) -> tuple[str, int]:
+    host, _, port = environ[variable].rpartition(":")
     host = host.removeprefix("[").removesuffix("]")
     if not host or not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
-        raise ConfigError(f"{API_LISTEN_VARIABLE} must be host:port with a port between 1 and 65535")
+        raise ConfigError(f"{variable} must be host:port with a port between 1 and 65535")
     return host, int(port)
 
 
@@ -93,7 +120,7 @@ def load_settings(environ: Mapping[str, str]) -> Settings:
 
 def load_api_settings(environ: Mapping[str, str]) -> ApiSettings:
     _require(environ, (DATABASE_URL_VARIABLE, API_LISTEN_VARIABLE, ALLOWED_HOSTS_VARIABLE))
-    host, port = _listen(environ[API_LISTEN_VARIABLE])
+    host, port = _listen(environ, API_LISTEN_VARIABLE)
     return ApiSettings(
         database_url=_database_url(environ),
         listen_host=host,
@@ -109,13 +136,25 @@ def _kubernetes_name(environ: Mapping[str, str], variable: str, pattern: re.Patt
     return value
 
 
-def _ready_timeout(value: str) -> int:
-    if not value.isascii() or not value.isdigit() or not MIN_READY_TIMEOUT <= int(value) <= MAX_READY_TIMEOUT:
-        raise ConfigError(
-            f"{KAGENT_READY_TIMEOUT_VARIABLE} must be a whole number of seconds between "
-            f"{MIN_READY_TIMEOUT} and {MAX_READY_TIMEOUT}"
-        )
+def _seconds(environ: Mapping[str, str], variable: str, minimum: int, maximum: int) -> int:
+    value = environ[variable]
+    if not value.isascii() or not value.isdigit() or not minimum <= int(value) <= maximum:
+        raise ConfigError(f"{variable} must be a whole number of seconds between {minimum} and {maximum}")
     return int(value)
+
+
+def _https_url(environ: Mapping[str, str], variable: str) -> str:
+    value = environ[variable]
+    if not value.startswith(HTTPS_PREFIX) or len(value) == len(HTTPS_PREFIX):
+        raise ConfigError(f"{variable} must start with {HTTPS_PREFIX}")
+    return value
+
+
+def _audience(environ: Mapping[str, str]) -> str:
+    value = environ[MCP_AUDIENCE_VARIABLE]
+    if value != value.strip() or value in KAGENT_AUDIENCES:
+        raise ConfigError(f"{MCP_AUDIENCE_VARIABLE} must have no surrounding whitespace and not name a service of kagent")
+    return value
 
 
 def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
@@ -131,15 +170,44 @@ def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
             KAGENT_READY_TIMEOUT_VARIABLE,
         ),
     )
-    api_url = environ[KUBERNETES_API_URL_VARIABLE]
-    if not api_url.startswith(KUBERNETES_API_URL_PREFIX) or len(api_url) == len(KUBERNETES_API_URL_PREFIX):
-        raise ConfigError(f"{KUBERNETES_API_URL_VARIABLE} must start with {KUBERNETES_API_URL_PREFIX}")
     return KagentSettings(
         namespace=_kubernetes_name(environ, KAGENT_NAMESPACE_VARIABLE, DNS_LABEL),
         harness=_kubernetes_name(environ, KAGENT_HARNESS_VARIABLE, DNS_SUBDOMAIN),
         mcp_server=_kubernetes_name(environ, KAGENT_MCP_SERVER_VARIABLE, DNS_SUBDOMAIN),
-        api_url=api_url,
+        api_url=_https_url(environ, KUBERNETES_API_URL_VARIABLE),
         token_file=environ[KUBERNETES_TOKEN_FILE_VARIABLE],
         ca_file=environ[KUBERNETES_CA_FILE_VARIABLE],
-        ready_timeout=_ready_timeout(environ[KAGENT_READY_TIMEOUT_VARIABLE]),
+        ready_timeout=_seconds(environ, KAGENT_READY_TIMEOUT_VARIABLE, MIN_READY_TIMEOUT, MAX_READY_TIMEOUT),
+    )
+
+
+def load_mcp_settings(environ: Mapping[str, str]) -> McpSettings:
+    _require(
+        environ,
+        (
+            DATABASE_URL_VARIABLE,
+            MCP_LISTEN_VARIABLE,
+            IDP_ISSUER_VARIABLE,
+            IDP_JWKS_URL_VARIABLE,
+            IDP_CA_FILE_VARIABLE,
+            MCP_AUDIENCE_VARIABLE,
+            KAGENT_GRPC_ADDRESS_VARIABLE,
+            KAGENT_GRPC_TIMEOUT_VARIABLE,
+            KAGENT_NAMESPACE_VARIABLE,
+        ),
+    )
+    host, port = _listen(environ, MCP_LISTEN_VARIABLE)
+    # Kept as it is written; checked as host:port because a scheme or a path would be taken for a name that does not resolve.
+    _listen(environ, KAGENT_GRPC_ADDRESS_VARIABLE)
+    return McpSettings(
+        database_url=_database_url(environ),
+        listen_host=host,
+        listen_port=port,
+        issuer=_https_url(environ, IDP_ISSUER_VARIABLE),
+        jwks_url=_https_url(environ, IDP_JWKS_URL_VARIABLE),
+        ca_file=environ[IDP_CA_FILE_VARIABLE],
+        audience=_audience(environ),
+        kagent_address=environ[KAGENT_GRPC_ADDRESS_VARIABLE],
+        kagent_timeout=_seconds(environ, KAGENT_GRPC_TIMEOUT_VARIABLE, MIN_GRPC_TIMEOUT, MAX_GRPC_TIMEOUT),
+        kagent_namespace=_kubernetes_name(environ, KAGENT_NAMESPACE_VARIABLE, DNS_LABEL),
     )
