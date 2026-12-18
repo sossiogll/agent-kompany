@@ -5,41 +5,29 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from support import NOW, agent, approve_next, minimal_with, rows
+from support import (
+    EVERY,
+    ISSUE,
+    ISSUES,
+    NAME,
+    NOTE,
+    NOW,
+    PULL,
+    SESSION,
+    agent,
+    approve_next,
+    minimal_with,
+    notes,
+    record,
+    register_notes,
+    rows,
+    statute,
+)
 
-from kompany.catalog import ToolDeclaration, register_version
 from kompany.ledger.chain import canonical_json
 from kompany.mcp import AdmissionCode, Identity, admit, identify, list_tools
-from kompany.org import deployments
 
 pytestmark = pytest.mark.db
-
-NAME = "ka-0123456789abcdef0123"
-SESSION = "session-1"
-ISSUE, ISSUES, PULL = "github__get_issue", "github__count_open_issues", "github__create_pull_request"
-EVERY = (ISSUE, ISSUES, PULL)
-NOTE = {
-    "type": "object",
-    "properties": {"title": {"type": "string"}, "size": {"type": "integer"}},
-    "required": ["title"],
-    "additionalProperties": False,
-}
-
-
-def statute(granted=("github.get_issue",), **rules) -> dict:
-    """A statute whose agent `dev` has `granted` in the phase `plan`; `rules` are the actions, with `__` for the dot."""
-    actions = {tool: {"class": "free"} for tool in granted}
-    actions |= {name.replace("__", "."): rule for name, rule in rules.items()}
-    return minimal_with(agents=[agent("dev", tools={"plan": list(granted)})], actions=actions)
-
-
-def record(engine, org, version, free=EVERY, approval=(), revision="r1", agent_id="dev"):
-    """Put `version` in force with one recorded revision, as the runs process does."""
-    with engine.begin() as connection:
-        assert deployments.start(connection, org, version, NOW)
-        tools = {"free": list(free), "approval": list(approval)}
-        recorded = deployments.RecordedRevision(agent_id, "plan", NAME, revision, tools)
-        assert deployments.put_in_force(connection, org, version, [recorded], NOW)
 
 
 def who(engine, revision="r1", name=NAME):
@@ -65,15 +53,6 @@ def listed(engine, caller) -> list[str]:
 
 def calls(engine) -> list[tuple]:
     return rows(engine, "SELECT extension, tool, admitted, code FROM kompany.tool_call ORDER BY id")
-
-
-def register_notes(engine, version="1.0.0", schema=NOTE, description="Write a note"):
-    with engine.begin() as connection:
-        register_version(connection, "notes", version, [ToolDeclaration("write", description, schema)], NOW)
-
-
-def notes(version="1.0.0", **rule) -> dict:
-    return statute(("notes.write",), notes__write={"class": "free"} | rule) | {"extensions": {"notes": version}}
 
 
 # Who is calling

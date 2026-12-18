@@ -57,6 +57,36 @@ window of 1 hour, 24 hours, 7 days or 30 days over the admitted calls of the org
 two calls at once cannot both take the last place. The first check that fails decides. Every decision, admitted or
 refused with its code, is a row of `tool_call`; the arguments are never stored nor logged, only their hash.
 
+`kompany mcp` serves those tools to the agents at `POST /mcp`, as a stateless MCP server: every request carries the token
+kagent signed for the session, and the process keeps no MCP session. It applies the migrations, then needs
+`KOMPANY_DATABASE_URL`, `KOMPANY_MCP_LISTEN` (`host:port`), `KOMPANY_IDP_ISSUER` and `KOMPANY_IDP_JWKS_URL` (both
+`https://`), `KOMPANY_IDP_CA_FILE` (the CA that vouches for the identity provider, read again at every fetch of the keys),
+`KOMPANY_MCP_AUDIENCE` (the audience a token must name; not one of kagent's own, `kagent-agent-info` and
+`kagent-runtime`), `KOMPANY_KAGENT_GRPC_ADDRESS` (`host:port`), `KOMPANY_KAGENT_GRPC_TIMEOUT` (whole seconds, 1 to 30)
+and `KOMPANY_KAGENT_NAMESPACE`; `api` and `runs` read none of the new ones. The HTTP layer refuses, before the body is
+read, any path but `/mcp` (404 `not_found`), any method but POST (405 `method_not_allowed`), a missing, repeated or
+malformed `Authorization: Bearer` header or a token that is not valid (401 `unauthenticated`: ES256, the issuer, the
+audience, the expiry), and answers 503 `keys_unavailable` when the keys of the issuer cannot be read; a body over
+524288 bytes is 413. Everything else is an MCP answer. Who calls is asked of kagent again at every request (a gRPC
+call with the same token), so a deleted session stops passing at once; when that cannot be known, `tools/list` is a
+JSON-RPC error with `data.code` (`identity_unreachable`, which is worth retrying, `unknown_identity`, `unknown_revision`)
+rather than an empty list, and `tools/call` is a result in error with the same code. A refusal of admission is also a
+result in error, `{"code", "message"}` and, when they apply, the `parameter` or the `period`, as text and as structured
+content; any other failure is the JSON-RPC error `internal_error`, whose text says nothing of its cause, which is
+logged. A call is recorded and committed before the extension runs, so a slow tool holds no lock nor connection. Until
+extensions can run tools, an admitted call answers `tool_unavailable`. The process must be reachable only from kagent:
+the gRPC channel to kagent is in the clear, as kagent serves it, and the token reaches `kompany mcp` the same way.
+
+The client of kagent's identity lookup is built on `kagent/agent_identity.proto`, copied from kagent v1.0.2; its
+`agent_identity_pb2.py` is generated with `grpcio-tools`, and a test fails when the two differ. To regenerate it
+after changing the proto, in the test image:
+
+```
+docker compose -f core/compose.test.yml run --rm --build --no-deps -T tests sh -c \
+  'cd src/kompany/kagent && python -m grpc_tools.protoc -I. --python_out=. agent_identity.proto && cat agent_identity_pb2.py' \
+  > core/src/kompany/kagent/agent_identity_pb2.py
+```
+
 A request body is at most 524288 bytes, whatever the route: a larger one is refused with 413 `request_too_large`, by its
 declared length before it is read and, when there is none or it is false, by counting what arrives. A statute document
 is at most 262144 bytes of canonical JSON.

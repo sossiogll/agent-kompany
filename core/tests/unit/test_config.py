@@ -1,6 +1,14 @@
 import pytest
 
-from kompany.config import ConfigError, KagentSettings, load_api_settings, load_kagent_settings, load_settings
+from kompany.config import (
+    ConfigError,
+    KagentSettings,
+    McpSettings,
+    load_api_settings,
+    load_kagent_settings,
+    load_mcp_settings,
+    load_settings,
+)
 
 URL = "postgresql+psycopg://user:s3cret-pass@db:5432/kompany"
 
@@ -154,3 +162,96 @@ def test_the_ready_timeout_is_between_one_and_3600_seconds(value):
 @pytest.mark.parametrize("value", ["1", "3600"])
 def test_the_ready_timeout_bounds_are_accepted(value):
     assert load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_KAGENT_READY_TIMEOUT": value}).ready_timeout == int(value)
+
+
+MCP_ENVIRON = {
+    "KOMPANY_DATABASE_URL": URL,
+    "KOMPANY_MCP_LISTEN": "0.0.0.0:8081",
+    "KOMPANY_IDP_ISSUER": "https://idp.ate-system.svc",
+    "KOMPANY_IDP_JWKS_URL": "https://idp.ate-system.svc/openid/v1/jwks",
+    "KOMPANY_IDP_CA_FILE": "/etc/kompany/idp-ca.crt",
+    "KOMPANY_MCP_AUDIENCE": "kompany-core",
+    "KOMPANY_KAGENT_GRPC_ADDRESS": "kagent-controller.kagent:8083",
+    "KOMPANY_KAGENT_GRPC_TIMEOUT": "5",
+    "KOMPANY_KAGENT_NAMESPACE": "kompany-agents",
+}
+
+
+def test_reads_mcp_settings():
+    assert load_mcp_settings(MCP_ENVIRON) == McpSettings(
+        database_url=URL,
+        listen_host="0.0.0.0",
+        listen_port=8081,
+        issuer="https://idp.ate-system.svc",
+        jwks_url="https://idp.ate-system.svc/openid/v1/jwks",
+        ca_file="/etc/kompany/idp-ca.crt",
+        audience="kompany-core",
+        kagent_address="kagent-controller.kagent:8083",
+        kagent_timeout=5,
+        kagent_namespace="kompany-agents",
+    )
+
+
+@pytest.mark.parametrize("variable", sorted(MCP_ENVIRON))
+def test_mcp_settings_name_each_missing_variable(variable):
+    with pytest.raises(ConfigError) as error:
+        load_mcp_settings({name: value for name, value in MCP_ENVIRON.items() if name != variable})
+    assert variable in str(error.value)
+    assert all(name not in str(error.value) for name in MCP_ENVIRON if name != variable)
+
+
+def test_mcp_settings_list_every_missing_variable_together():
+    with pytest.raises(ConfigError) as error:
+        load_mcp_settings({})
+    assert all(name in str(error.value) for name in MCP_ENVIRON)
+
+
+@pytest.mark.parametrize("variable", ["KOMPANY_MCP_LISTEN", "KOMPANY_KAGENT_GRPC_ADDRESS"])
+@pytest.mark.parametrize("value", ["8080", ":8080", "secret:", "secret:abc", "secret:0", "secret:65536", "secret:-1"])
+def test_mcp_addresses_are_host_and_port(variable, value):
+    with pytest.raises(ConfigError, match=variable) as error:
+        load_mcp_settings(MCP_ENVIRON | {variable: value})
+    assert "secret" not in str(error.value)
+
+
+@pytest.mark.parametrize("variable", ["KOMPANY_IDP_ISSUER", "KOMPANY_IDP_JWKS_URL"])
+@pytest.mark.parametrize("value", ["http://idp.example", "idp.example", "https://"])
+def test_the_identity_provider_is_reached_over_https(variable, value):
+    with pytest.raises(ConfigError, match=variable) as error:
+        load_mcp_settings(MCP_ENVIRON | {variable: value})
+    assert "idp.example" not in str(error.value)
+
+
+@pytest.mark.parametrize("value", ["0", "31", "-1", "1.5", "ten", " 5", "٣"])
+def test_the_kagent_timeout_is_between_one_and_30_seconds(value):
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_GRPC_TIMEOUT"):
+        load_mcp_settings(MCP_ENVIRON | {"KOMPANY_KAGENT_GRPC_TIMEOUT": value})
+
+
+@pytest.mark.parametrize("value", ["1", "30"])
+def test_the_kagent_timeout_bounds_are_accepted(value):
+    assert load_mcp_settings(MCP_ENVIRON | {"KOMPANY_KAGENT_GRPC_TIMEOUT": value}).kagent_timeout == int(value)
+
+
+@pytest.mark.parametrize("value", [" core", "core ", "kagent-agent-info", "kagent-runtime", "\tcore"])
+def test_the_audience_has_no_whitespace_and_is_not_one_of_kagents_services(value):
+    with pytest.raises(ConfigError, match="KOMPANY_MCP_AUDIENCE") as error:
+        load_mcp_settings(MCP_ENVIRON | {"KOMPANY_MCP_AUDIENCE": value})
+    assert value.strip() not in str(error.value)
+
+
+def test_the_namespace_of_the_mcp_settings_is_a_kubernetes_label():
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_NAMESPACE"):
+        load_mcp_settings(MCP_ENVIRON | {"KOMPANY_KAGENT_NAMESPACE": "Upper"})
+
+
+def test_mcp_settings_check_the_database_url_and_hide_it():
+    with pytest.raises(ConfigError, match="must start with"):
+        load_mcp_settings(MCP_ENVIRON | {"KOMPANY_DATABASE_URL": "sqlite:///x"})
+    assert "s3cret-pass" not in repr(load_mcp_settings(MCP_ENVIRON))
+
+
+def test_the_api_and_the_runs_do_not_read_the_mcp_variables():
+    assert load_api_settings(API_ENVIRON).listen_port == 8080
+    assert load_kagent_settings(KAGENT_ENVIRON).namespace == "kompany-agents"
+    assert load_settings({"KOMPANY_DATABASE_URL": URL}).database_url == URL

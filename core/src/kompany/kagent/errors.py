@@ -5,6 +5,7 @@ class KagentErrorCode(StrEnum):
     UNREACHABLE = "kagent_unreachable"
     REFUSED = "kagent_refused"
     EXPIRED = "kagent_expired"
+    UNKNOWN_IDENTITY = "unknown_identity"
 
 
 class KagentError(Exception):
@@ -12,7 +13,9 @@ class KagentError(Exception):
 
     `kagent_unreachable` is worth retrying later (no answer, a server error, too many requests); `kagent_refused` is
     definitive until something changes on either side; `kagent_expired` says a watch started from a resource version that
-    kagent no longer holds, so the caller lists again and watches from the new version. The message never carries a header or the token.
+    kagent no longer holds, so the caller lists again and watches from the new version. `unknown_identity` is the answer of
+    the identity lookup to a token it does not recognise: definitive, unlike an unreachable kagent. The message never
+    carries a header or the token.
     """
 
     def __init__(self, code: KagentErrorCode, message: str, status: int | None = None) -> None:

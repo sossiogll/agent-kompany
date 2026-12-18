@@ -10,3 +10,19 @@ class AdmissionCode(StrEnum):
     INVALID_ARGUMENTS = "invalid_arguments"
     ARGUMENT_NOT_ALLOWED = "argument_not_allowed"
     CAP_REACHED = "cap_reached"
+
+
+class ServerCode(StrEnum):
+    """Why the server did not do what it was asked outside admission: the answers of the HTTP layer and of the failures.
+
+    `unknown_revision` belongs to `AdmissionCode`.
+    """
+
+    IDENTITY_UNREACHABLE = "identity_unreachable"
+    UNKNOWN_IDENTITY = "unknown_identity"
+    TOOL_UNAVAILABLE = "tool_unavailable"
+    UNAUTHENTICATED = "unauthenticated"
+    KEYS_UNAVAILABLE = "keys_unavailable"
+    INTERNAL_ERROR = "internal_error"
+    METHOD_NOT_ALLOWED = "method_not_allowed"
+    NOT_FOUND = "not_found"

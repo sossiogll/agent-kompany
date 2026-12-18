@@ -234,3 +234,27 @@ Precisazioni emerse scrivendo l'ammissione (passo 2.6b); la decisione non cambia
 - **Ciò che non si riesce a controllare si rifiuta:** uno schema che si riferisce a sé stesso senza fine dà
   `invalid_arguments`.
 - **`tool_call` registra anche un nome che non è uno strumento:** estensione e strumento restano vuoti insieme.
+
+### 2026-12-18: il processo `kompany mcp`
+
+Precisazioni emerse scrivendo il processo (passo 2.6c); la decisione non cambia.
+
+- **Le chiavi dell'IdP che non si leggono non sono colpa di chi chiama:** la risposta è HTTP 503 `keys_unavailable`, che
+  si riprova, non 401. Le chiavi si tengono 5 minuti; un `kid` sconosciuto le fa riscaricare al più ogni 30 secondi,
+  così un JWT inventato non diventa una richiesta all'IdP ogni volta. Il file del CA si rilegge a ogni scaricamento,
+  perché il cluster lo ruota.
+- **Solo `POST /mcp`:** il server non tiene sessioni e non parla mai per primo. L'SDK terrebbe aperta una GET senza fine
+  (provato con `mcp` 2.3.0): la risposta è 405.
+- **Un errore interno non arriva al modello:** con le versioni del protocollo precedenti al 2026-07-28 l'SDK manda al
+  client il testo dell'eccezione (provato), e quello di un errore del database contiene la query e i parametri. La
+  risposta è sempre `internal_error`; la causa sta nel log.
+- **`tools/list` senza un'identità è un errore JSON-RPC** con il codice in `data.code`, mai una lista vuota, che direbbe
+  che l'agente non ha strumenti.
+- **Il pubblico del core non può essere quello di un servizio di kagent** (`kagent-agent-info`, `kagent-runtime`): un JWT
+  di qualunque agente passerebbe. Lo rifiuta la configurazione.
+- **Uno strumento si esegue dopo il commit dell'ammissione:** uno lento non tiene né il lock del tetto né una
+  connessione. Una chiamata ammessa conta nei tetti anche se poi lo strumento fallisce.
+- **Limite noto: il gRPC verso kagent è in chiaro**, come kagent 1.0.2 lo serve nel cluster se non gli si dà un
+  certificato, e in chiaro il JWT arriva anche al core. Chi legge il traffico dentro il cluster ha un JWT valido per al
+  più 15 minuti, con cui può chiamare gli strumenti di quella sessione. Lo protegge la NetworkPolicy; il TLS si aggiunge
+  quando kagent avrà un certificato.
