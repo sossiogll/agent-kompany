@@ -1,7 +1,7 @@
 import hashlib
 import json
-import re
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -11,19 +11,42 @@ from referencing.exceptions import Unresolvable
 from referencing.jsonschema import DRAFT202012
 
 from kompany.catalog.errors import CatalogError, ErrorCode
-from kompany.catalog.types import Tool, ToolDeclaration
+from kompany.catalog.manifest import (
+    EXTENSION_NAME,
+    MAX_DESCRIPTION,
+    MAX_TOOLS,
+    SCHEMA,
+    TOOL_NAME,
+    VERSION,
+    ExtensionManifest,
+    ManifestTool,
+)
+from kompany.catalog.names import validate_exposed_names
+from kompany.catalog.origins import check_origin
+from kompany.catalog.types import Tool
+from kompany.config import ExtensionSettings
 from kompany.ledger.chain import canonical_json
 from kompany.storage.text import contains_nul
 
 # Reserved for the tools the core itself offers.
 RESERVED_EXTENSION = "kompany"
-EXTENSION_NAME = re.compile(r"[a-z][a-z0-9-]{0,62}")
-VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,63}")
-# No dot: the policy names a tool `<extension>.<tool>`.
-TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
-MAX_TOOLS = 256
-MAX_DESCRIPTION = 4096
 MAX_PARAMETER_NAME = 128
+RUNTIME_KEYS = ("image", "transport", "command", "env", "egress", "limits")
+# The names the sandbox sets itself: kagent reserves the two prefixes, and the others are the places where the image
+# looks for the certificates, seen in the sandbox in the tests of ADR 0005 (2.7a). A manifest that set them could
+# make the extension trust another authority than the gateway's.
+RESERVED_ENVIRONMENT_PREFIXES = ("KAGENT_", "ATE_")
+RESERVED_ENVIRONMENT_NAMES = frozenset(
+    {
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "NODE_EXTRA_CA_CERTS",
+        "AWS_CA_BUNDLE",
+        "GIT_SSL_CAINFO",
+    }
+)
 MAX_INPUT_SCHEMA_BYTES = 65536
 
 
@@ -45,7 +68,7 @@ def validate_version(version: str) -> None:
         )
 
 
-def validate_tools(tools: Sequence[ToolDeclaration]) -> tuple[Tool, ...]:
+def validate_tools(tools: Sequence[ManifestTool]) -> tuple[Tool, ...]:
     """The validated tools sorted by name; nothing is returned unless every declaration is acceptable."""
     if not tools:
         raise CatalogError(ErrorCode.NO_TOOLS, "a version must offer at least one tool")
@@ -60,14 +83,102 @@ def validate_tools(tools: Sequence[ToolDeclaration]) -> tuple[Tool, ...]:
     return tuple(validated[name] for name in sorted(validated))
 
 
-def content_hash(tools: Sequence[Tool]) -> str:
-    """Identifies the content of a version, whatever the order it was declared in."""
-    ordered = sorted(tools, key=lambda tool: tool.name)
-    entries = [{"name": tool.name, "description": tool.description, "input_schema": tool.input_schema} for tool in ordered]
-    return hashlib.sha256(canonical_json({"tools": entries}).encode()).hexdigest()
+@dataclass(frozen=True)
+class ValidatedManifest:
+    """A manifest the catalog accepts: what is stored, and the hash that names it."""
+
+    name: str
+    version: str
+    runtime: dict[str, Any]
+    tools: tuple[Tool, ...]
+    content_hash: str
 
 
-def _validate_tool(declaration: ToolDeclaration) -> Tool:
+def runtime_of(manifest: ExtensionManifest) -> dict[str, Any]:
+    """The part of a manifest that is not its name, its version or its tools, as it is stored."""
+    document = manifest.model_dump(mode="json")
+    return {key: document[key] for key in RUNTIME_KEYS}
+
+
+def canonical_manifest(
+    name: str, version: str, schema: int, runtime: Mapping[str, Any], tools: Sequence[Tool]
+) -> dict[str, Any]:
+    """The manifest in the one form that is hashed, returned and compared, whatever the order it was written in.
+
+    Registering and reading back both come here, so the hash of a stored version is the hash of what was registered.
+    A credential and its prefix are always there (null and empty when the manifest left them out), so two ways of
+    writing the same manifest are the same document.
+    """
+    return {
+        "schema": schema,
+        "name": name,
+        "version": version,
+        **runtime,
+        "egress": sorted(runtime["egress"], key=lambda egress: egress["origin"]),
+        "tools": [
+            {
+                "name": tool.name,
+                "effect": tool.effect,
+                "audience": tool.audience,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+            }
+            for tool in sorted(tools, key=lambda tool: tool.name)
+        ],
+    }
+
+
+def manifest_hash(canonical: Mapping[str, Any]) -> str:
+    """Identifies a whole manifest: any field that differs is another version."""
+    return hashlib.sha256(canonical_json(dict(canonical)).encode()).hexdigest()
+
+
+def validate_manifest(manifest: ExtensionManifest, settings: ExtensionSettings) -> ValidatedManifest:
+    """What the form cannot say: the names, the tools, the environment, the origins and the limits of the installation."""
+    validate_extension(manifest.name)
+    validate_version(manifest.version)
+    tools = validate_tools(manifest.tools)
+    validate_exposed_names(manifest.name, tools)
+    _validate_environment(manifest.env)
+    _validate_egress(manifest, settings)
+    _validate_limits(manifest, settings)
+    runtime = runtime_of(manifest)
+    canonical = canonical_manifest(manifest.name, manifest.version, SCHEMA, runtime, tools)
+    return ValidatedManifest(manifest.name, manifest.version, runtime, tools, manifest_hash(canonical))
+
+
+def _validate_environment(env: Mapping[str, str]) -> None:
+    for name in env:
+        if name.startswith(RESERVED_ENVIRONMENT_PREFIXES) or name in RESERVED_ENVIRONMENT_NAMES:
+            raise CatalogError(
+                ErrorCode.RESERVED_ENVIRONMENT_VARIABLE, f"the environment variable {name!r} is set by the sandbox"
+            )
+
+
+def _validate_egress(manifest: ExtensionManifest, settings: ExtensionSettings) -> None:
+    seen: set[str] = set()
+    for egress in manifest.egress:
+        check_origin(egress.origin, settings)
+        if egress.origin in seen:
+            raise CatalogError(ErrorCode.DUPLICATE_ORIGIN, f"the origin {egress.origin!r} is declared more than once")
+        seen.add(egress.origin)
+
+
+def _validate_limits(manifest: ExtensionManifest, settings: ExtensionSettings) -> None:
+    limits = manifest.limits
+    if limits.timeout_seconds > settings.max_timeout_seconds:
+        raise CatalogError(
+            ErrorCode.LIMIT_TOO_HIGH,
+            f"timeout_seconds must be at most {settings.max_timeout_seconds}, the limit of the installation",
+        )
+    if limits.max_response_bytes > settings.max_response_bytes:
+        raise CatalogError(
+            ErrorCode.LIMIT_TOO_HIGH,
+            f"max_response_bytes must be at most {settings.max_response_bytes}, the limit of the installation",
+        )
+
+
+def _validate_tool(declaration: ManifestTool) -> Tool:
     name = declaration.name
     if not isinstance(name, str) or not TOOL_NAME.fullmatch(name):
         raise CatalogError(
@@ -81,7 +192,9 @@ def _validate_tool(declaration: ToolDeclaration) -> Tool:
             ErrorCode.DESCRIPTION_TOO_LONG, f"the description of tool {name!r} must be at most {MAX_DESCRIPTION} characters"
         )
     schema = _validate_input_schema(name, declaration.input_schema)
-    return Tool(name, description, schema, tuple(sorted(schema.get("properties", {}))))
+    return Tool(
+        name, description, schema, tuple(sorted(schema.get("properties", {}))), declaration.effect, declaration.audience
+    )
 
 
 def _validate_input_schema(tool: str, schema: Mapping[str, Any]) -> dict[str, Any]:

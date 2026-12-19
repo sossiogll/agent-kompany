@@ -7,6 +7,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from kompany.cli import main
 from kompany.storage.migrate import MIGRATIONS_DIR
@@ -20,7 +21,7 @@ def test_migrate_twice_does_not_fail(empty_engine, database_url):
     assert main(["migrate"], environ) == 0
     assert main(["migrate"], environ) == 0
     with empty_engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0009"
+        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0010"
 
 
 def test_concurrent_migrate_processes_all_succeed(empty_engine, database_url):
@@ -30,7 +31,7 @@ def test_concurrent_migrate_processes_all_succeed(empty_engine, database_url):
     failures = [error for process in processes if process.wait(timeout=60) != 0 for error in [process.stderr.read()]]
     assert failures == []
     with empty_engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0009"
+        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0010"
 
 
 def test_tables_match_the_migrations(engine, monkeypatch):
@@ -47,6 +48,45 @@ def test_tables_match_the_migrations(engine, monkeypatch):
 
 def _is_alembic_version(difference) -> bool:
     return difference[0] == "remove_table" and difference[1].name == "alembic_version"
+
+
+def _config(connection) -> Config:
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.attributes["connection"] = connection
+    return config
+
+
+MANIFEST_COLUMNS = (
+    "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kompany' AND "
+    "(table_name, column_name) IN (('extension_version', 'manifest_schema'), ('extension_version', 'runtime'), "
+    "('catalog_tool', 'effect'), ('catalog_tool', 'audience'))"
+)
+
+
+def test_the_manifest_migration_can_be_undone_and_done_again(engine):
+    with engine.begin() as connection:
+        config = _config(connection)
+        assert connection.execute(text(MANIFEST_COLUMNS)).scalar_one() == 4
+        command.downgrade(config, "0009")
+        assert connection.execute(text(MANIFEST_COLUMNS)).scalar_one() == 0
+        command.upgrade(config, "head")
+        assert connection.execute(text(MANIFEST_COLUMNS)).scalar_one() == 4
+
+
+def test_the_manifest_migration_stops_where_versions_were_registered_without_one(engine):
+    with engine.begin() as connection:
+        config = _config(connection)
+        command.downgrade(config, "0009")
+        connection.execute(
+            text("INSERT INTO kompany.extension_version VALUES ('old', '1', repeat('a', 64), now())")
+        )
+    with pytest.raises(DBAPIError, match="register them again"):
+        with engine.begin() as connection:
+            command.upgrade(_config(connection), "head")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM kompany.extension_version")).scalar_one() == 1
+        assert connection.execute(text(MANIFEST_COLUMNS)).scalar_one() == 0
 
 
 def test_the_last_migration_can_be_undone_and_done_again(engine):

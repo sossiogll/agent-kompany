@@ -1,7 +1,7 @@
 import pytest
 
 from kompany.catalog import MAX_EXPOSED_NAME, exposed_name, tool_id
-from kompany.catalog.validation import EXTENSION_NAME, TOOL_NAME
+from kompany.catalog.manifest import EXTENSION_NAME, TOOL_NAME
 
 EXTENSIONS = ["a", "github", "my-ext", "x1", "a-1-b", "kompany", "z" * 63]
 TOOLS = ["get_issue", "x", "a-b", "a__b", "__x", "x__", "_", "___", "t1", "A_Z", "-", "9", "a" * 64, "_a", "a_"]

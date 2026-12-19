@@ -18,6 +18,14 @@ the `Host` header may take, with the port when the proxy sends it). It applies t
 code on stderr while no owner exists, then serves `/api/v1`. It does not trust proxy headers, and it expects a proxy in
 front that terminates TLS: the session cookie is `Secure`.
 
+The API also decides what an extension may ask in its manifest, so it needs what the installation concedes:
+`KOMPANY_KAGENT_NAMESPACE`, `KOMPANY_SUBSTRATE_NAMESPACE` and `KOMPANY_NAMESPACE` (Kubernetes names; no extension reaches
+a service in them), `KOMPANY_EXTENSION_MAX_TIMEOUT` (whole seconds, 1 to 3600: the guest closes a process after an hour)
+and `KOMPANY_EXTENSION_MAX_RESPONSE_BYTES` (whole bytes, 1 to 10485760: the guest truncates every stream past 10 MiB); a
+manifest can only ask for less. `KOMPANY_INTERNAL_ORIGINS` is optional: the services of the cluster an extension may
+reach, comma-separated and written exactly `http(s)://<service>.<namespace>.svc.cluster.local:<port>`; absent or empty
+it allows none, and a list that names one of the three namespaces above makes the process refuse to start.
+
 `core/openapi.json` is the published API contract. A test fails when it differs from the schema the code generates;
 regenerate it on purpose after changing the API:
 

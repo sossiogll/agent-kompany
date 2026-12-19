@@ -14,6 +14,11 @@ class ErrorCode(StrEnum):
     DESCRIPTION_TOO_LONG = "description_too_long"
     INVALID_INPUT_SCHEMA = "invalid_input_schema"
     INPUT_SCHEMA_TOO_LARGE = "input_schema_too_large"
+    INVALID_ORIGIN = "invalid_origin"
+    ORIGIN_NOT_ALLOWED = "origin_not_allowed"
+    DUPLICATE_ORIGIN = "duplicate_origin"
+    RESERVED_ENVIRONMENT_VARIABLE = "reserved_environment_variable"
+    LIMIT_TOO_HIGH = "limit_too_high"
     VERSION_CONFLICT = "version_conflict"
     UNKNOWN_VERSION = "unknown_version"
 

@@ -10,8 +10,9 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
+from support_manifest import register, tool
 
-from kompany.catalog import ToolDeclaration, register_version
+from kompany.catalog import ManifestTool
 from kompany.org import ErrorCode, Statute, StatuteError, create_organization, parse_document, read_statute, write_statute
 from kompany.org.document import (
     Action,
@@ -187,14 +188,14 @@ def org(engine):
 
 def register_catalog_of(engine, raw: dict) -> None:
     """The catalog holds what a document names, so that only the rules of the document are in question."""
-    tools: dict[tuple[str, str], list[ToolDeclaration]] = {}
+    tools: dict[tuple[str, str], list[ManifestTool]] = {}
     for tool_id, item in raw["actions"].items():
-        extension, _, tool = tool_id.partition(".")
-        schema = {"type": "object", "properties": {name: {} for name in item.get("arguments", {})}}
-        tools.setdefault((extension, raw["extensions"][extension]), []).append(ToolDeclaration(tool, "", schema))
+        extension, _, name = tool_id.partition(".")
+        schema = {"type": "object", "properties": {parameter: {} for parameter in item.get("arguments", {})}}
+        tools.setdefault((extension, raw["extensions"][extension]), []).append(tool(name, "", schema))
     with engine.begin() as connection:
         for (extension, version), declared in tools.items():
-            register_version(connection, extension, version, declared, NOW)
+            register(connection, extension, version, declared)
 
 
 def written(engine, org, statute: Statute) -> None:

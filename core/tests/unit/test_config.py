@@ -2,9 +2,12 @@ import pytest
 
 from kompany.config import (
     ConfigError,
+    ExtensionSettings,
     KagentSettings,
     McpSettings,
+    internal_origin_namespace,
     load_api_settings,
+    load_extension_settings,
     load_kagent_settings,
     load_mcp_settings,
     load_settings,
@@ -39,11 +42,19 @@ def test_value_does_not_appear_in_repr():
     assert "s3cret-pass" not in repr(load_settings({"KOMPANY_DATABASE_URL": URL}))
 
 
+EXTENSION_ENVIRON = {
+    "KOMPANY_KAGENT_NAMESPACE": "kagent",
+    "KOMPANY_SUBSTRATE_NAMESPACE": "substrate",
+    "KOMPANY_NAMESPACE": "kompany",
+    "KOMPANY_EXTENSION_MAX_TIMEOUT": "30",
+    "KOMPANY_EXTENSION_MAX_RESPONSE_BYTES": "1048576",
+}
+
 API_ENVIRON = {
     "KOMPANY_DATABASE_URL": URL,
     "KOMPANY_API_LISTEN": "0.0.0.0:8080",
     "KOMPANY_ALLOWED_HOSTS": "Kompany.example, localhost:8080",
-}
+} | EXTENSION_ENVIRON
 
 
 def test_reads_api_settings():
@@ -56,15 +67,15 @@ def test_reads_api_settings():
 def test_api_settings_list_every_missing_variable_together():
     with pytest.raises(ConfigError) as error:
         load_api_settings({})
-    for name in ("KOMPANY_DATABASE_URL", "KOMPANY_API_LISTEN", "KOMPANY_ALLOWED_HOSTS"):
+    for name in ("KOMPANY_DATABASE_URL", "KOMPANY_API_LISTEN", "KOMPANY_ALLOWED_HOSTS", *EXTENSION_ENVIRON):
         assert name in str(error.value)
 
 
 def test_api_settings_report_only_the_missing_ones():
     with pytest.raises(ConfigError) as error:
-        load_api_settings({"KOMPANY_DATABASE_URL": URL, "KOMPANY_ALLOWED_HOSTS": "a"})
+        load_api_settings({**API_ENVIRON, "KOMPANY_API_LISTEN": ""})
     assert "KOMPANY_API_LISTEN" in str(error.value)
-    assert "KOMPANY_DATABASE_URL" not in str(error.value)
+    assert "KOMPANY_DATABASE_URL" not in str(error.value) and "KOMPANY_NAMESPACE" not in str(error.value)
 
 
 def test_api_settings_check_the_database_url_like_the_others():
@@ -255,3 +266,124 @@ def test_the_api_and_the_runs_do_not_read_the_mcp_variables():
     assert load_api_settings(API_ENVIRON).listen_port == 8080
     assert load_kagent_settings(KAGENT_ENVIRON).namespace == "kompany-agents"
     assert load_settings({"KOMPANY_DATABASE_URL": URL}).database_url == URL
+
+
+def extensions(**changes) -> ExtensionSettings:
+    return load_extension_settings(EXTENSION_ENVIRON | changes)
+
+
+def test_reads_extension_settings():
+    settings = extensions(KOMPANY_INTERNAL_ORIGINS="http://radarr.arr.svc.cluster.local:7878")
+    assert settings == ExtensionSettings(
+        internal_origins=frozenset({"http://radarr.arr.svc.cluster.local:7878"}),
+        protected_namespaces=frozenset({"kagent", "substrate", "kompany"}),
+        max_timeout_seconds=30,
+        max_response_bytes=1048576,
+    )
+    assert load_api_settings(API_ENVIRON).extensions == extensions()
+
+
+@pytest.mark.parametrize("value", [None, "", "  "])
+def test_no_internal_origin_is_the_default_and_allows_none(value):
+    environ = EXTENSION_ENVIRON if value is None else EXTENSION_ENVIRON | {"KOMPANY_INTERNAL_ORIGINS": value}
+    assert load_extension_settings(environ).internal_origins == frozenset()
+
+
+def test_internal_origins_are_separated_by_commas_and_trimmed():
+    settings = extensions(
+        KOMPANY_INTERNAL_ORIGINS=" http://a.x.svc.cluster.local:80 ,https://b.y.svc.cluster.local:8443,http://a.x.svc.cluster.local:80"
+    )
+    assert settings.internal_origins == {"http://a.x.svc.cluster.local:80", "https://b.y.svc.cluster.local:8443"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        ",",
+        "http://a.x.svc.cluster.local:80,",
+        "http://a.x.svc.cluster.local:80,,http://b.x.svc.cluster.local:80",
+        "http://a.x.svc.cluster.local",
+        "http://a.x.svc:80",
+        "https://api.github.com",
+        "http://a.x.svc.cluster.local:0",
+        "http://a.x.svc.cluster.local:65536",
+        "http://a.x.svc.cluster.local:80/",
+        "ftp://a.x.svc.cluster.local:80",
+        "a.x.svc.cluster.local:80",
+        "http://A.x.svc.cluster.local:80",
+    ],
+)
+def test_an_internal_origin_has_the_one_form_and_the_message_names_no_value(value):
+    with pytest.raises(ConfigError, match="KOMPANY_INTERNAL_ORIGINS") as error:
+        extensions(KOMPANY_INTERNAL_ORIGINS=value)
+    assert value not in str(error.value)
+
+
+@pytest.mark.parametrize("namespace", ["kagent", "substrate", "kompany"])
+def test_the_processes_do_not_start_when_the_list_names_a_namespace_of_the_system(namespace):
+    value = f"http://a.x.svc.cluster.local:80,http://api.{namespace}.svc.cluster.local:8083"
+    with pytest.raises(ConfigError, match="KOMPANY_INTERNAL_ORIGINS") as error:
+        extensions(KOMPANY_INTERNAL_ORIGINS=value)
+    assert value not in str(error.value) and f"api.{namespace}" not in str(error.value)
+    with pytest.raises(ConfigError):
+        load_api_settings(API_ENVIRON | {"KOMPANY_INTERNAL_ORIGINS": value})
+
+
+@pytest.mark.parametrize("variable", ["KOMPANY_KAGENT_NAMESPACE", "KOMPANY_SUBSTRATE_NAMESPACE", "KOMPANY_NAMESPACE"])
+def test_the_namespaces_are_required_labels(variable):
+    environ = {key: value for key, value in EXTENSION_ENVIRON.items() if key != variable}
+    with pytest.raises(ConfigError, match=variable):
+        load_extension_settings(environ)
+    for value in ("Upper", "a.b", "a" * 64, "-a"):
+        with pytest.raises(ConfigError, match=variable):
+            extensions(**{variable: value})
+
+
+@pytest.mark.parametrize(
+    ("variable", "valid", "invalid"),
+    [
+        ("KOMPANY_EXTENSION_MAX_TIMEOUT", ["1", "3600"], ["", "0", "3601", "-1", "1.5", "abc", " 5", "٣"]),
+        ("KOMPANY_EXTENSION_MAX_RESPONSE_BYTES", ["1", "10485760"], ["", "0", "10485761", "-1", "1e3", "10 MiB", "٣"]),
+    ],
+)
+def test_the_ceilings_are_whole_numbers_inside_what_the_guest_gives(variable, valid, invalid):
+    for value in valid:
+        extensions(**{variable: value})
+    for value in invalid:
+        with pytest.raises(ConfigError, match=variable):
+            extensions(**{variable: value})
+    with pytest.raises(ConfigError, match=variable) as error:
+        extensions(**{variable: "s3cret"})
+    assert "s3cret" not in str(error.value)
+
+
+def test_the_ceilings_are_read_as_numbers():
+    settings = extensions(KOMPANY_EXTENSION_MAX_TIMEOUT="45", KOMPANY_EXTENSION_MAX_RESPONSE_BYTES="2048")
+    assert (settings.max_timeout_seconds, settings.max_response_bytes) == (45, 2048)
+
+
+def test_the_mcp_and_the_runs_do_not_read_the_extension_variables():
+    assert load_kagent_settings(KAGENT_ENVIRON).namespace == "kompany-agents"
+    assert load_mcp_settings(MCP_ENVIRON).kagent_namespace == "kompany-agents"
+
+
+@pytest.mark.parametrize(
+    ("origin", "namespace"),
+    [
+        ("http://radarr.arr.svc.cluster.local:7878", "arr"),
+        ("https://a.b.svc.cluster.local:1", "b"),
+        ("http://a.b.svc.cluster.local:65535", "b"),
+        ("http://a.b.svc.cluster.local:65536", None),
+        ("http://a.b.svc.cluster.local:0", None),
+        ("http://a.b.svc.cluster.local:01", None),
+        ("http://a.b.svc.cluster.local", None),
+        ("http://a.b.svc.cluster.local:80\n", None),
+        ("http://a.b.svc.cluster.local:80/x", None),
+        ("http://a.b.c.svc.cluster.local:80", None),
+        ("http://a.svc.cluster.local:80", None),
+        ("https://api.github.com", None),
+        ("", None),
+    ],
+)
+def test_the_namespace_of_an_internal_origin(origin, namespace):
+    assert internal_origin_namespace(origin) == namespace

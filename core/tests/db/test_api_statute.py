@@ -5,6 +5,7 @@ from uuid import UUID
 
 import pytest
 from support import NOW, agent, canonical_adr, document_hash, events, minimal_with, rich, rows
+from support_manifest import register, tool
 
 from kompany.access import issue_setup_code
 from kompany.api.body_limit import MAX_REQUEST_BYTES
@@ -238,6 +239,18 @@ def test_changes_on_the_first_statute_add_every_field_and_write_nothing(client, 
     assert [change["path"] for change in body["changes"]] == sorted(canonical_adr(adr_example))
     assert all(change["kind"] == "added" and change["before"] is None for change in body["changes"])
     assert {change["path"] for change in body["changes"] if change["widens"]} == {"actions", "agents", "extensions"}
+    assert body["extensions"] == [
+        {
+            "name": "github",
+            "version": "1.2.0",
+            "origins": [{"origin": "https://api.example.com", "credential": "token"}],
+            "tools": [
+                {"name": "count_open_issues", "effect": "read"},
+                {"name": "create_pull_request", "effect": "read"},
+                {"name": "get_issue", "effect": "read"},
+            ],
+        }
+    ]
     assert (events(engine), rows(engine, "SELECT count(*) FROM kompany.policy_version"), rows(engine, "SELECT count(*) FROM kompany.policy")) == before
 
 
@@ -260,6 +273,7 @@ def test_changes_after_a_modification_say_what_widens(client, session, org, engi
                 "widens": False,
             },
         ],
+        "extensions": [],
     }
     assert events(engine) == before
     assert client.get(statute_url(org), headers=session).json()["document"]["mission"] == adr_example["mission"]
@@ -268,7 +282,75 @@ def test_changes_after_a_modification_say_what_widens(client, session, org, engi
 def test_changes_of_the_statute_in_force_are_none(client, session, org, adr_example):
     save(client, session, org, adr_example, None)
     response = client.post(statute_url(org, "/changes"), json={"document": adr_example}, headers=session)
-    assert response.json() == {"base_version": 1, "changes": []}
+    assert response.json() == {"base_version": 1, "changes": [], "extensions": []}
+
+
+GITHUB_TOOLS = ["get_issue", "count_open_issues", "create_pull_request"]
+
+
+def moved_to(engine, version, egress):
+    """A second version of `github` with the tools of the first and the origins given."""
+    with engine.begin() as connection:
+        schema = {"type": "object", "properties": {"repository": {}, "number": {}, "title": {}}}
+        register(connection, "github", version, [tool(name, "", schema) for name in GITHUB_TOOLS], egress=egress)
+
+
+def summaries(client, session, org, document):
+    response = client.post(statute_url(org, "/changes"), json={"document": document}, headers=session)
+    assert response.status_code == 200, response.text
+    return response.json()["extensions"]
+
+
+def test_changes_show_the_extension_that_moves_to_another_version_and_not_the_ones_that_stay(
+    client, session, org, engine, adr_example
+):
+    moved_to(
+        engine,
+        "1.3.0",
+        [
+            {"origin": "https://b.example.com", "credential": {"name": "second", "header": "X-Key"}},
+            {"origin": "https://a.example.com"},
+        ],
+    )
+    document = copy.deepcopy(adr_example)
+    document["extensions"]["files"] = "1.0.0"
+    document["actions"]["files.read"] = {"class": "free"}
+    save(client, session, org, document, None)
+    assert summaries(client, session, org, document) == []
+    document["extensions"]["github"] = "1.3.0"
+    (moved,) = summaries(client, session, org, document)
+    assert moved == {
+        "name": "github",
+        "version": "1.3.0",
+        "origins": [
+            {"origin": "https://a.example.com", "credential": None},
+            {"origin": "https://b.example.com", "credential": "second"},
+        ],
+        "tools": [
+            {"name": "count_open_issues", "effect": "read"},
+            {"name": "create_pull_request", "effect": "read"},
+            {"name": "get_issue", "effect": "read"},
+        ],
+    }
+
+
+def test_changes_show_the_extension_that_is_added_and_not_the_one_that_is_removed(client, session, org, engine, adr_example):
+    document = copy.deepcopy(adr_example)
+    document["extensions"]["files"] = "1.0.0"
+    document["actions"]["files.read"] = {"class": "free"}
+    save(client, session, org, document, None)
+    removed = copy.deepcopy(adr_example)
+    assert summaries(client, session, org, removed) == []
+    document_without_files = copy.deepcopy(adr_example)
+    save(client, session, org, document_without_files, 1)
+    assert [item["name"] for item in summaries(client, session, org, document)] == ["files"]
+
+
+def test_the_extensions_of_a_document_are_listed_by_name(client, session, org, engine, adr_example):
+    document = copy.deepcopy(adr_example)
+    document["extensions"]["files"] = "1.0.0"
+    document["actions"]["files.read"] = {"class": "free"}
+    assert [item["name"] for item in summaries(client, session, org, document)] == ["files", "github"]
 
 
 def refusals() -> list:

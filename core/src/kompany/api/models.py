@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
+from kompany.catalog import ExtensionManifest
 from kompany.org import Statute
 
 # Bounds that protect the hashing and the storage from oversized input; the access layer owns the real rules.
@@ -132,11 +133,39 @@ class Change(BaseModel):
     widens: bool
 
 
+class ExtensionOrigin(BaseModel):
+    """An origin the version may reach, and the name of the key of the credential it is given, null when it has none."""
+
+    origin: str
+    credential: str | None
+
+
+class ExtensionToolEffect(BaseModel):
+    name: str
+    effect: Literal["read"]
+
+
+class ExtensionChange(BaseModel):
+    """An extension the document adds or moves to another version, with what whoever approves must see of it: where
+    it can go, with which credential, and what its tools do (ADR 0005). Extensions removed or unchanged are not here.
+    """
+
+    name: str
+    version: str
+    origins: list[ExtensionOrigin]
+    tools: list[ExtensionToolEffect]
+
+
 class Changes(BaseModel):
-    """`base_version` is the version in force the changes are against, null while there is no statute."""
+    """`base_version` is the version in force the changes are against, null while there is no statute.
+
+    `extensions` lists, by name, the extensions of the document that are new or on another version than in the statute
+    in force: the domains, credentials and tools of the versions the approval would put to work.
+    """
 
     base_version: int | None
     changes: list[Change]
+    extensions: list[ExtensionChange]
 
 
 class SaveStatuteRequest(Request):
@@ -191,3 +220,25 @@ class DeploymentOverview(BaseModel):
 
     latest: Deployment | None
     in_force: Deployment | None
+
+
+class RegisteredExtension(BaseModel):
+    """A registered version: its manifest as it was read back, the hash that names the whole of it, and when."""
+
+    manifest: ExtensionManifest
+    content_hash: str
+    registered_at: datetime
+
+
+class ExtensionVersionSummary(BaseModel):
+    name: str
+    version: str
+    content_hash: str
+    registered_at: datetime
+
+
+class ExtensionPage(BaseModel):
+    """`next` is the `after` of the following page, `<extension>/<version>`, null on the last one."""
+
+    items: list[ExtensionVersionSummary]
+    next: str | None

@@ -21,6 +21,11 @@ def _environ(database_url):
         "KOMPANY_DATABASE_URL": database_url,
         "KOMPANY_API_LISTEN": "127.0.0.1:9000",
         "KOMPANY_ALLOWED_HOSTS": "kompany.example",
+        "KOMPANY_KAGENT_NAMESPACE": "kagent",
+        "KOMPANY_SUBSTRATE_NAMESPACE": "substrate",
+        "KOMPANY_NAMESPACE": "kompany",
+        "KOMPANY_EXTENSION_MAX_TIMEOUT": "30",
+        "KOMPANY_EXTENSION_MAX_RESPONSE_BYTES": "1048576",
     }
 
 
@@ -50,3 +55,20 @@ def test_api_prints_nothing_once_the_owner_exists(empty_engine, database_url, se
     assert main(["api"], _environ(database_url)) == 0
     assert capsys.readouterr().err == ""
     assert len(served) == 2
+
+
+def test_api_does_not_start_when_the_list_of_internal_origins_names_a_namespace_of_the_system(
+    empty_engine, database_url, served, capsys
+):
+    environ = _environ(database_url) | {"KOMPANY_INTERNAL_ORIGINS": "http://api.kagent.svc.cluster.local:8083"}
+    assert main(["api"], environ) == 2
+    assert "KOMPANY_INTERNAL_ORIGINS" in capsys.readouterr().err
+    assert served == []
+
+
+def test_api_serves_with_the_extension_settings_it_read(empty_engine, database_url, monkeypatch):
+    seen = []
+    monkeypatch.setattr("kompany.cli.uvicorn.run", lambda app, **options: seen.append(app.state.extensions))
+    main(["api"], _environ(database_url) | {"KOMPANY_INTERNAL_ORIGINS": "http://radarr.arr.svc.cluster.local:7878"})
+    assert seen[0].internal_origins == {"http://radarr.arr.svc.cluster.local:7878"}
+    assert (seen[0].max_timeout_seconds, seen[0].max_response_bytes) == (30, 1048576)
