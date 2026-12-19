@@ -1,6 +1,7 @@
 import { queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ApiFailure, call, client } from "../contract/client";
+import { deploymentKey } from "../deployment/deployment";
 import { organizationKey } from "../organizations/organizations";
 import type { Draft, Statute } from "./document";
 
@@ -55,6 +56,7 @@ export function useSaveStatute(organization: string) {
 			queries.setQueryData(statuteQuery(organization).queryKey, saved);
 			void queries.invalidateQueries({ queryKey: statuteKey(organization) });
 			void queries.invalidateQueries({ queryKey: organizationKey });
+			void queries.invalidateQueries({ queryKey: deploymentKey(organization) });
 		}
 	});
 }

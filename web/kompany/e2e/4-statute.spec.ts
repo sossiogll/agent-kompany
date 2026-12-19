@@ -65,6 +65,11 @@ test("a first statute is written, reviewed, approved and then changed", async ({
 	await dialog.getByRole("button", { name: "Approva e salva" }).click();
 	await expect(page.getByText("Approvata la versione 2.")).toBeVisible();
 
+	// No runs process here, so the version waits for it.
+	await page.getByRole("link", { name: "Segui la messa in funzione" }).click();
+	await expect(page.getByRole("region", { name: "Ultima approvata" })).toContainText(/Versione 2.*In attesa/);
+	await page.getByRole("link", { name: "Statuto", exact: true }).click();
+
 	await page.getByRole("link", { name: "Versioni approvate" }).click();
 	await expect(page.getByRole("link", { name: /Versione 2.*Si fida/ })).toBeVisible();
 	await page.getByRole("link", { name: /Versione 1/ }).click();

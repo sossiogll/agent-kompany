@@ -19,6 +19,7 @@ const MESSAGES: Record<string, string> = {
 	invalid_name: "Il nome non può essere vuoto.",
 	version_conflict: "Questa versione è già registrata con un contenuto diverso: cambia il numero di versione.",
 	stale_proposal: "Intanto è stata approvata un'altra versione dello statuto: riparti da quella.",
+	not_rejected: "Questa versione non è rifiutata: non c'è niente da riprovare.",
 	no_statute: "L'organizzazione non ha ancora uno statuto.",
 	unknown_organization: "Questa organizzazione non esiste."
 };

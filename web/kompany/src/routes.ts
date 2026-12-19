@@ -10,6 +10,7 @@ export const ROUTES = {
 	registerExtension: "/estensioni/nuova",
 	extension: "/estensioni/:extension/:version",
 	organization: "/o/:organizationId",
+	deployment: "/o/:organizationId/in-funzione",
 	statute: "/o/:organizationId/statuto",
 	versions: "/o/:organizationId/statuto/versioni",
 	version: "/o/:organizationId/statuto/versioni/:version"
@@ -19,6 +20,8 @@ export const extensionPath = (name: string, version: string) =>
 	`/estensioni/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
 
 export const organizationPath = (id: string) => `/o/${encodeURIComponent(id)}`;
+
+export const deploymentPath = (organization: string) => `${organizationPath(organization)}/in-funzione`;
 
 /** The parts of a statute, under the address of the draft or of an approved version. */
 const PARTS = { goals: "obiettivi", phases: "fasi", agents: "agenti", tools: "strumenti" } as const;

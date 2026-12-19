@@ -5,7 +5,7 @@ import Button from "@shared/ui/Button";
 import SaveBar from "@shared/ui/SaveBar";
 
 import type { Organization } from "../organizations/organizations";
-import { statutePaths, versionsPath } from "../routes";
+import { deploymentPath, statutePaths, versionsPath } from "../routes";
 import Page from "../shell/Page";
 import QueryView from "../ui/QueryView";
 import { OpenStatuteProvider, useDraftOf, type OrganizationDraft } from "./drafts";
@@ -45,7 +45,7 @@ function Editor({ organization, draft }: Props) {
 			) : null}
 			{saved !== null ? (
 				<p className="alert ok" role="status">
-					Approvata la versione {saved}.
+					Approvata la versione {saved}. <Link to={deploymentPath(organization)}>Segui la messa in funzione</Link>
 				</p>
 			) : null}
 			{draft.stale ? (

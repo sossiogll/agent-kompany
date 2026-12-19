@@ -51,7 +51,7 @@ it("saves only after showing what the core says would change, from the version t
 
 	fireEvent.change(dialog.getByLabelText(/Perché/), { target: { value: "Si cambia" } });
 	fireEvent.click(dialog.getByRole("button", { name: "Approva e salva" }));
-	await screen.findByText("Approvata la versione 2.");
+	await screen.findByText(/Approvata la versione 2\./);
 	expect(calls.find(({ method }) => method === "PUT")?.body).toEqual({
 		document: statute({ mission: "Nuova" }),
 		base_version: 1,
