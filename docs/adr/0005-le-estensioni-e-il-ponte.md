@@ -352,3 +352,43 @@ Nessuna blocca il 2.7b–2.7e.
 - **Permessi per metodo nell'API di kagent:** proporli a monte toglierebbe al processo `mcp` poteri che non usa.
 - **Chi firma i pacchetti** e come si verifica: con il catalogo pubblico (domanda 1 dell'ADR 0011 di gllLab).
 - **Disinstallare un'estensione** e ritirare una versione dal catalogo.
+
+## Modifiche
+
+### 2026-12-19: i risultati del 2.7a
+
+Prove su `kagent-prova` (kagent 1.0.2), con il permesso di Sossio («Sì, procedi»). Alla fine kagent è tornato alla
+configurazione di prima e gli oggetti di prova sono stati cancellati.
+
+**Confermati:**
+
+- **In `insecure` il `bash` di un agente usa l'API di kagent come amministratore:** senza intestazione elenca agenti e
+  sessioni, crea una sandbox di un altro modello e ci avvia processi. Da quella sandbox la credenziale dell'estensione si
+  aggiunge alle sue richieste, se portano l'intestazione. L'ammissione di Kompany si salta tutta.
+- **In `trusted-proxy` la stessa strada è chiusa:** senza intestazione 401. Con un JWT inventato dall'agente il gateway lo
+  sostituisce con quello dell'attore: l'agente vede solo sé stesso e la sandbox è negata. Non cambiano nulla `x-user-id`,
+  `x-agent-name`, `x-forwarded-user`.
+- **Il JWT senza firma del core funziona;** kagent rifiuta solo quelli scaduti, senza `sub` o non JWT.
+- **In `trusted-proxy` l'agente, lo strumento MCP e `ResolveAgentIdentity` funzionano;** le revisioni di `pm` e `sosia`
+  non sono cambiate.
+- **`CreateSandbox` è idempotente** sullo stesso `request_id`; con dati diversi risponde `request_id was used for
+  different input`.
+- **Un'uscita `http` verso un servizio del cluster funziona** e il gateway aggiunge la credenziale solo se la richiesta
+  porta già l'intestazione: il ponte deve mandare un segnaposto.
+- **Un altro nome `https` per kagent non funziona** (503).
+- **Dalla sandbox il token del chiamante non si legge:** il guest è il processo 1, e la sua memoria è negata anche a `root`
+  nella sandbox; nessun altro processo contiene il token. Non è dimostrato che il token non arrivi al guest.
+
+**Nuovi:**
+
+- **kagent in `trusted-proxy` accetta anche un JWT con firma inventata o senza scadenza.** La sostituzione del gateway è
+  quindi l'unica difesa: chi arriva all'API per un'altra strada si presenta come vuole.
+- **Un altro nome `http` per kagent funziona:** un servizio `ExternalName` in un namespace di prova portava all'API di
+  kagent. Il controllo dell'ADR guarda il nome e il namespace, quindi non lo vede, e lo stesso vale per un servizio con
+  endpoint scritti a mano. Il rischio c'è solo se qualcuno può creare servizi in un namespace della lista.
+- **Nella sandbox di un'immagine qualunque i processi girano come `root`** in `/data/workspace`: il ponte deve scegliere
+  un utente non privilegiato, l'immagine non lo garantisce.
+
+**Da decidere prima del 2.7d**, che scrive le uscite: come si esclude un servizio che porta a kagent. Le strade viste sono
+tre: `runs` legge il `Service` e rifiuta `ExternalName` e i servizi senza selettore; una NetworkPolicy su kagent che non
+accetta il gateway se non verso il proprio indirizzo; proporre a monte la verifica della firma. Non blocca il 2.7b e il 2.7c.
