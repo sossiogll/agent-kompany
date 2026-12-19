@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kompany.access import AccessError, ErrorCode, LoginLocked
+from kompany.catalog import CatalogError
+from kompany.catalog import ErrorCode as CatalogCode
 from kompany.org import ErrorCode as StatuteCode
 from kompany.org import StatuteError, statute_error
 
@@ -53,6 +55,29 @@ STATUTE_STATUS = {
 }
 
 
+CATALOG_STATUS = {
+    CatalogCode.INVALID_EXTENSION_NAME: 422,
+    CatalogCode.RESERVED_EXTENSION_NAME: 422,
+    CatalogCode.INVALID_VERSION: 422,
+    CatalogCode.INVALID_TOOL_NAME: 422,
+    CatalogCode.EXPOSED_NAME_TOO_LONG: 422,
+    CatalogCode.DUPLICATE_TOOL: 422,
+    CatalogCode.NO_TOOLS: 422,
+    CatalogCode.TOO_MANY_TOOLS: 422,
+    CatalogCode.INVALID_DESCRIPTION: 422,
+    CatalogCode.DESCRIPTION_TOO_LONG: 422,
+    CatalogCode.INVALID_INPUT_SCHEMA: 422,
+    CatalogCode.INPUT_SCHEMA_TOO_LARGE: 422,
+    CatalogCode.INVALID_ORIGIN: 422,
+    CatalogCode.ORIGIN_NOT_ALLOWED: 422,
+    CatalogCode.DUPLICATE_ORIGIN: 422,
+    CatalogCode.RESERVED_ENVIRONMENT_VARIABLE: 422,
+    CatalogCode.LIMIT_TOO_HIGH: 422,
+    CatalogCode.VERSION_CONFLICT: 409,
+    CatalogCode.UNKNOWN_VERSION: 404,
+}
+
+
 def error_response(
     status: int,
     code: str,
@@ -83,9 +108,15 @@ def _statute_error(_: Request, error: StatuteError) -> JSONResponse:
     return error_response(status, error.code, str(error), path=error.path, constraint=error.constraint)
 
 
+def _catalog_error(_: Request, error: CatalogError) -> JSONResponse:
+    return error_response(CATALOG_STATUS[error.code], error.code, str(error))
+
+
 def _validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
     problems = error.errors()
-    if tuple(problems[0]["loc"][:2]) == DOCUMENT_LOCATION and isinstance(error.body, dict) and "document" in error.body:
+    # `document` is only a field of the statute routes: elsewhere a key of that name is an unknown key like any other.
+    is_document = tuple(problems[0]["loc"][:2]) == DOCUMENT_LOCATION and problems[0]["type"] != "extra_forbidden"
+    if is_document and isinstance(error.body, dict) and "document" in error.body:
         relative = [{**problem, "loc": problem["loc"][2:]} for problem in problems]
         return _statute_error(request, statute_error(relative, error.body["document"]))
     # Only where and why: the default body echoes the input, which may be a password.
@@ -109,6 +140,7 @@ def _unexpected_error(_: Request, error: Exception) -> JSONResponse:
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AccessError, _access_error)
     app.add_exception_handler(StatuteError, _statute_error)
+    app.add_exception_handler(CatalogError, _catalog_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(Exception, _unexpected_error)

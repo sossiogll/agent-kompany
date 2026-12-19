@@ -1,31 +1,40 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import datetime
 from threading import Barrier
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from support_manifest import NOW, SETTINGS, manifest, tool
 
-from kompany.catalog import CatalogError, ErrorCode, ToolDeclaration, get_version, register_version
+from kompany.catalog import (
+    CatalogError,
+    ErrorCode,
+    canonical_manifest,
+    get_version,
+    list_versions,
+    overviews,
+    register_version,
+)
+from kompany.catalog.validation import manifest_hash
 from kompany.ledger import Valid, verify
 
 pytestmark = pytest.mark.db
 
-NOW = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
 READ_SCHEMA = {
     "type": "object",
     "properties": {"path": {"type": "string", "description": "è"}, "depth": {"type": "integer", "default": 2}},
     "required": ["path"],
 }
-READ = ToolDeclaration("read", "Reads a file", READ_SCHEMA)
-WRITE = ToolDeclaration("write", "Writes a file", {"type": "object", "properties": {"path": {}, "data": {}}})
-PING = ToolDeclaration("ping", "", {"type": "object"})
+READ = tool("read", "Reads a file", READ_SCHEMA)
+WRITE = tool("write", "Writes a file", {"type": "object", "properties": {"path": {}, "data": {}}})
+PING = tool("ping", "", {"type": "object"})
 
 
-def register(engine, tools, version="1.0.0", extension="files"):
+def register(engine, tools, version="1.0.0", extension="files", **changes):
     with engine.begin() as connection:
-        return register_version(connection, extension, version, tools, NOW)
+        return register_version(connection, manifest(extension, version, tools, **changes), SETTINGS, NOW)
 
 
 def counts(engine) -> dict[str, int]:
@@ -63,7 +72,7 @@ def test_the_same_content_again_is_recognized_and_not_logged_twice(engine):
 
 def test_other_content_for_the_same_version_is_a_conflict(engine):
     first = register(engine, [READ])
-    for other in ([READ, WRITE], [ToolDeclaration("read", "Changed", READ_SCHEMA)], [ToolDeclaration("read", "Reads a file", {"type": "object"})]):
+    for other in ([READ, WRITE], [tool("read", "Changed", READ_SCHEMA)], [tool("read", "Reads a file", {"type": "object"})]):
         with pytest.raises(CatalogError) as error:
             register(engine, other)
         assert error.value.code == ErrorCode.VERSION_CONFLICT
@@ -82,20 +91,17 @@ def test_other_versions_and_extensions_are_independent(engine):
 @pytest.mark.parametrize(
     ("extension", "version", "tools", "code"),
     [
-        ("Files", "1", [READ], ErrorCode.INVALID_EXTENSION_NAME),
         ("kompany", "1", [READ], ErrorCode.RESERVED_EXTENSION_NAME),
-        ("files", "", [READ], ErrorCode.INVALID_VERSION),
-        ("files", "1", [], ErrorCode.NO_TOOLS),
         ("files", "1", [READ, READ], ErrorCode.DUPLICATE_TOOL),
-        ("files", "1", [READ, ToolDeclaration("bad", "", {"type": "string"})], ErrorCode.INVALID_INPUT_SCHEMA),
+        ("files", "1", [READ, tool("bad", "", {"type": "string"})], ErrorCode.INVALID_INPUT_SCHEMA),
         (
             "files",
             "1",
-            [READ, ToolDeclaration("bad", "", {"type": "object", "properties": {"a": {"type": "bogus"}}})],
+            [READ, tool("bad", "", {"type": "object", "properties": {"a": {"type": "bogus"}}})],
             ErrorCode.INVALID_INPUT_SCHEMA,
         ),
-        ("files", "1", [READ, ToolDeclaration("a" * 42, "", {"type": "object"})], ErrorCode.EXPOSED_NAME_TOO_LONG),
-        ("a" * 40, "1", [ToolDeclaration("b" * 7, "", {"type": "object"})], ErrorCode.EXPOSED_NAME_TOO_LONG),
+        ("files", "1", [READ, tool("a" * 42, "", {"type": "object"})], ErrorCode.EXPOSED_NAME_TOO_LONG),
+        ("a" * 40, "1", [tool("b" * 7, "", {"type": "object"})], ErrorCode.EXPOSED_NAME_TOO_LONG),
     ],
 )
 def test_a_refused_declaration_writes_nothing(engine, extension, version, tools, code):
@@ -106,25 +112,25 @@ def test_a_refused_declaration_writes_nothing(engine, extension, version, tools,
 
 
 def test_an_exposed_name_of_the_limit_is_accepted_and_one_more_character_is_not(engine):
-    assert register(engine, [ToolDeclaration("a" * 41, "", {"type": "object"})]).created is True
+    assert register(engine, [tool("a" * 41, "", {"type": "object"})]).created is True
     with pytest.raises(CatalogError) as error:
-        register(engine, [ToolDeclaration("a" * 42, "", {"type": "object"})], version="2.0.0")
+        register(engine, [tool("a" * 42, "", {"type": "object"})], version="2.0.0")
     assert error.value.code == ErrorCode.EXPOSED_NAME_TOO_LONG
 
 
 def test_the_database_accepts_an_exposed_name_of_the_limit_and_refuses_one_more_character(engine):
     register(engine, [READ])
     with engine.begin() as connection:
-        connection.execute(text("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', repeat('a', 41), '', '{}')"))
+        connection.execute(text("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', repeat('a', 41), '', '{}', 'read', 'agent')"))
     with engine.connect() as connection:
         with pytest.raises(DBAPIError, match="catalog_tool_exposed_name_length"):
-            connection.execute(text("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', repeat('a', 42), '', '{}')"))
+            connection.execute(text("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', repeat('a', 42), '', '{}', 'read', 'agent')"))
 
 
 def test_a_naive_time_is_refused(engine):
     with engine.begin() as connection:
         with pytest.raises(ValueError):
-            register_version(connection, "files", "1", [READ], datetime(2026, 12, 17))
+            register_version(connection, manifest("files", "1", [READ]), SETTINGS, datetime(2026, 12, 17))
 
 
 def test_unknown_version(engine):
@@ -139,7 +145,7 @@ def test_unknown_version(engine):
 def test_a_rolled_back_registration_leaves_no_trace(engine):
     with engine.connect() as connection:
         transaction = connection.begin()
-        register_version(connection, "files", "1.0.0", [READ], NOW)
+        register_version(connection, manifest("files", "1.0.0", [READ]), SETTINGS, NOW)
         transaction.rollback()
     assert counts(engine) == {"extension_version": 0, "catalog_tool": 0, "catalog_tool_parameter": 0, "event": 0}
     assert register(engine, [WRITE]).created is True
@@ -182,12 +188,12 @@ def test_deleting_a_version_removes_its_tools_and_parameters(engine):
 @pytest.mark.parametrize(
     "statement",
     [
-        "INSERT INTO kompany.extension_version VALUES ('Bad', '1', repeat('a', 64), now())",
-        "INSERT INTO kompany.extension_version VALUES ('ok', '.1', repeat('a', 64), now())",
-        "INSERT INTO kompany.extension_version VALUES ('ok', '1', 'short', now())",
-        "INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'a.b', '', '{}')",
-        "INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'ok', repeat('x', 4097), '{}')",
-        "INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'ok', '', '[]')",
+        "INSERT INTO kompany.extension_version VALUES ('Bad', '1', repeat('a', 64), now(), 1, '{}')",
+        "INSERT INTO kompany.extension_version VALUES ('ok', '.1', repeat('a', 64), now(), 1, '{}')",
+        "INSERT INTO kompany.extension_version VALUES ('ok', '1', 'short', now(), 1, '{}')",
+        "INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'a.b', '', '{}', 'read', 'agent')",
+        "INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'ok', repeat('x', 4097), '{}', 'read', 'agent')",
+        "INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'ok', '', '[]', 'read', 'agent')",
         "INSERT INTO kompany.catalog_tool_parameter VALUES ('files', '1.0.0', 'read', '')",
         "INSERT INTO kompany.catalog_tool_parameter VALUES ('files', '1.0.0', 'unknown', 'p')",
     ],
@@ -210,7 +216,7 @@ def _race(engine, declarations):
             start.wait()
             try:
                 with connection.begin():
-                    return register_version(connection, "files", "1.0.0", tools, NOW)
+                    return register_version(connection, manifest("files", "1.0.0", tools), SETTINGS, NOW)
             except CatalogError as error:
                 return error
 
@@ -228,7 +234,7 @@ def test_concurrent_registrations_of_the_same_content_create_it_once(engine):
 
 
 def test_concurrent_registrations_of_different_content_let_one_win(engine):
-    declarations = [[ToolDeclaration("read", f"variant {n}", READ_SCHEMA)] for n in range(THREADS)]
+    declarations = [[tool("read", f"variant {n}", READ_SCHEMA)] for n in range(THREADS)]
     results = _race(engine, declarations)
     winners = [result for result in results if not isinstance(result, CatalogError)]
     assert len(winners) == 1 and winners[0].created is True
@@ -236,3 +242,106 @@ def test_concurrent_registrations_of_different_content_let_one_win(engine):
     with engine.connect() as connection:
         assert get_version(connection, "files", "1.0.0") == winners[0].version
     assert counts(engine) == {"extension_version": 1, "catalog_tool": 1, "catalog_tool_parameter": 2, "event": 1}
+
+
+@pytest.mark.parametrize(
+    ("statement", "constraint"),
+    [
+        ("INSERT INTO kompany.extension_version VALUES ('ok', '1', repeat('a', 64), now(), 2, '{}')", "manifest_schema_check"),
+        ("INSERT INTO kompany.extension_version VALUES ('ok', '1', repeat('a', 64), now(), 1, '[]')", "runtime_check"),
+        ("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'ok', '', '{}', 'write', 'agent')", "effect_check"),
+        ("INSERT INTO kompany.catalog_tool VALUES ('files', '1.0.0', 'ok', '', '{}', 'read', 'core')", "audience_check"),
+    ],
+)
+def test_the_database_refuses_a_schema_an_effect_and_an_audience_the_core_does_not_know(engine, statement, constraint):
+    register(engine, [READ])
+    with engine.connect() as connection:
+        with pytest.raises(DBAPIError, match=constraint):
+            connection.execute(text(statement))
+
+
+@pytest.mark.parametrize("column", ["manifest_schema", "runtime"])
+def test_a_version_cannot_be_written_without_its_manifest(engine, column):
+    values = {"extension": "'ok'", "version": "'1'", "content_hash": "repeat('a', 64)", "registered_at": "now()"}
+    values |= {"manifest_schema": "1", "runtime": "'{}'"}
+    del values[column]
+    with engine.connect() as connection:
+        with pytest.raises(DBAPIError, match="not-null"):
+            connection.execute(text(f"INSERT INTO kompany.extension_version ({', '.join(values)}) VALUES ({', '.join(values.values())})"))
+
+
+def test_the_manifest_read_back_is_the_one_registered_and_has_the_same_hash(engine):
+    registered = register(engine, [WRITE, READ], egress=[
+        {"origin": "https://b.example.com", "credential": {"name": "key", "header": "X-Key", "prefix": "Token "}},
+        {"origin": "https://a.example.com"},
+    ])
+    with engine.connect() as connection:
+        stored = get_version(connection, "files", "1.0.0")
+    first = canonical_manifest("files", "1.0.0", registered.version.manifest_schema, registered.version.runtime, registered.version.tools)
+    again = canonical_manifest("files", "1.0.0", stored.manifest_schema, stored.runtime, stored.tools)
+    assert again == first
+    assert manifest_hash(again) == stored.content_hash == registered.version.content_hash
+    assert [egress["origin"] for egress in again["egress"]] == ["https://a.example.com", "https://b.example.com"]
+    assert again["egress"][0] == {"origin": "https://a.example.com", "credential": None}
+    assert again["egress"][1]["credential"] == {"name": "key", "header": "X-Key", "prefix": "Token "}
+    assert [tool["name"] for tool in again["tools"]] == ["read", "write"]
+    assert {tool["effect"] for tool in again["tools"]} == {"read"}
+
+
+def test_a_manifest_that_differs_in_any_field_is_another_content_for_the_same_version(engine):
+    register(engine, [READ])
+    for changes in (
+        {"command": ["/server/files", "other"]},
+        {"env": {}},
+        {"limits": {"timeout_seconds": 21, "max_response_bytes": 262144}},
+        {"egress": []},
+        {"image": "registry.example/files@sha256:" + "b" * 64},
+    ):
+        with pytest.raises(CatalogError) as error:
+            register(engine, [READ], **changes)
+        assert error.value.code == ErrorCode.VERSION_CONFLICT
+
+
+def test_the_order_of_the_egress_does_not_make_another_content(engine):
+    egress = [{"origin": "https://a.example.com"}, {"origin": "https://b.example.com"}]
+    register(engine, [READ], egress=egress)
+    assert register(engine, [READ], egress=egress[::-1]).created is False
+
+
+def test_a_refused_manifest_writes_nothing(engine):
+    with pytest.raises(CatalogError):
+        register(engine, [READ], egress=[{"origin": "http://example.com"}])
+    assert counts(engine) == {"extension_version": 0, "catalog_tool": 0, "catalog_tool_parameter": 0, "event": 0}
+
+
+def test_versions_are_listed_in_byte_order_and_paged(engine):
+    for extension, version in (("b", "1"), ("a", "2"), ("a", "10"), ("a", "1"), ("a", "B"), ("a", "a")):
+        register(engine, [READ], version=version, extension=extension)
+    with engine.connect() as connection:
+        everything = [(item.extension, item.version) for item in list_versions(connection, None, 10)]
+        page = list_versions(connection, ("a", "10"), 2)
+    assert everything == [("a", "1"), ("a", "10"), ("a", "2"), ("a", "B"), ("a", "a"), ("b", "1")]
+    assert [(item.extension, item.version) for item in page] == [("a", "2"), ("a", "B")]
+    assert page[0].content_hash and page[0].registered_at == NOW
+
+
+def test_the_overview_of_a_version_has_its_origins_credentials_and_tools(engine):
+    register(
+        engine,
+        [WRITE, READ],
+        egress=[
+            {"origin": "https://b.example.com", "credential": {"name": "key", "header": "X-Key"}},
+            {"origin": "https://a.example.com"},
+        ],
+    )
+    register(engine, [PING], version="2.0.0", egress=[])
+    with engine.connect() as connection:
+        found = overviews(connection, [("files", "1.0.0"), ("files", "2.0.0")])
+        assert overviews(connection, []) == {}
+    first, second = found[("files", "1.0.0")], found[("files", "2.0.0")]
+    assert [(origin.origin, origin.credential) for origin in first.origins] == [
+        ("https://a.example.com", None),
+        ("https://b.example.com", "key"),
+    ]
+    assert [(tool.name, tool.effect) for tool in first.tools] == [("read", "read"), ("write", "read")]
+    assert second.origins == () and [tool.name for tool in second.tools] == ["ping"]

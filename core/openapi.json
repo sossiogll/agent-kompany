@@ -246,7 +246,7 @@
         "type": "object"
       },
       "Changes": {
-        "description": "`base_version` is the version in force the changes are against, null while there is no statute.",
+        "description": "`base_version` is the version in force the changes are against, null while there is no statute.\n\n`extensions` lists, by name, the extensions of the document that are new or on another version than in the statute\nin force: the domains, credentials and tools of the versions the approval would put to work.",
         "properties": {
           "base_version": {
             "anyOf": [
@@ -265,11 +265,19 @@
             },
             "title": "Changes",
             "type": "array"
+          },
+          "extensions": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionChange"
+            },
+            "title": "Extensions",
+            "type": "array"
           }
         },
         "required": [
           "base_version",
-          "changes"
+          "changes",
+          "extensions"
         ],
         "title": "Changes",
         "type": "object"
@@ -302,6 +310,34 @@
           "name"
         ],
         "title": "CreateOrganizationRequest",
+        "type": "object"
+      },
+      "Credential": {
+        "additionalProperties": false,
+        "description": "Where the installer's secret goes: the `name` of its key, the `header` that carries it, a `prefix` before it.\n\nThe value is never in the manifest: whoever installs writes it in a Secret, and the gateway adds it to the request.",
+        "properties": {
+          "header": {
+            "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$",
+            "title": "Header",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[-._a-zA-Z0-9]{1,253}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "default": "",
+            "pattern": "^[\\x20-\\x7e]{0,64}$",
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "header"
+        ],
+        "title": "Credential",
         "type": "object"
       },
       "Deployment": {
@@ -488,6 +524,32 @@
         "title": "DeploymentTools",
         "type": "object"
       },
+      "Egress": {
+        "additionalProperties": false,
+        "description": "An exact origin the extension may reach; the form is judged by `origins.check_origin`.",
+        "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Credential"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "maxLength": 2048,
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "title": "Egress",
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "`path` locates a refusal in a statute document and `constraint` is the database's name for what it refused.",
         "properties": {
@@ -539,6 +601,234 @@
           "error"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExtensionChange": {
+        "description": "An extension the document adds or moves to another version, with what whoever approves must see of it: where\nit can go, with which credential, and what its tools do (ADR 0005). Extensions removed or unchanged are not here.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionOrigin"
+            },
+            "title": "Origins",
+            "type": "array"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionToolEffect"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "origins",
+          "tools"
+        ],
+        "title": "ExtensionChange",
+        "type": "object"
+      },
+      "ExtensionManifest": {
+        "additionalProperties": false,
+        "description": "What an extension is and needs, in one document: the registered version never changes, and its hash covers all.\n\n`env` holds plain values, a placeholder in the format the server expects included, never a secret.",
+        "properties": {
+          "command": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Command",
+            "type": "array"
+          },
+          "egress": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Egress"
+            },
+            "maxItems": 16,
+            "title": "Egress",
+            "type": "array"
+          },
+          "env": {
+            "default": {},
+            "maxProperties": 64,
+            "patternProperties": {
+              "^[A-Z_][A-Z0-9_]{0,127}$": {
+                "maxLength": 4096,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              }
+            },
+            "title": "Env",
+            "type": "object"
+          },
+          "image": {
+            "maxLength": 1024,
+            "pattern": "^[^\\s@]+@sha256:[a-f0-9]{64}$",
+            "title": "Image",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "schema": {
+            "const": 1,
+            "title": "Schema",
+            "type": "integer"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestTool"
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Tools",
+            "type": "array"
+          },
+          "transport": {
+            "const": "stdio",
+            "title": "Transport",
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "version",
+          "image",
+          "transport",
+          "command",
+          "limits",
+          "tools"
+        ],
+        "title": "ExtensionManifest",
+        "type": "object"
+      },
+      "ExtensionOrigin": {
+        "description": "An origin the version may reach, and the name of the key of the credential it is given, null when it has none.",
+        "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "credential"
+        ],
+        "title": "ExtensionOrigin",
+        "type": "object"
+      },
+      "ExtensionPage": {
+        "description": "`next` is the `after` of the following page, `<extension>/<version>`, null on the last one.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionVersionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "title": "ExtensionPage",
+        "type": "object"
+      },
+      "ExtensionToolEffect": {
+        "properties": {
+          "effect": {
+            "const": "read",
+            "title": "Effect",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "effect"
+        ],
+        "title": "ExtensionToolEffect",
+        "type": "object"
+      },
+      "ExtensionVersionSummary": {
+        "properties": {
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "registered_at": {
+            "format": "date-time",
+            "title": "Registered At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "content_hash",
+          "registered_at"
+        ],
+        "title": "ExtensionVersionSummary",
         "type": "object"
       },
       "Goal": {
@@ -659,7 +949,42 @@
         "title": "Goal",
         "type": "object"
       },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "JsonValue": {},
+      "Limits": {
+        "additionalProperties": false,
+        "description": "What the extension declares it needs; the installation sets the ceiling, and a manifest cannot raise it.",
+        "properties": {
+          "max_response_bytes": {
+            "minimum": 1.0,
+            "title": "Max Response Bytes",
+            "type": "integer"
+          },
+          "timeout_seconds": {
+            "minimum": 1.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timeout_seconds",
+          "max_response_bytes"
+        ],
+        "title": "Limits",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -688,6 +1013,48 @@
           "transport"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "ManifestTool": {
+        "additionalProperties": false,
+        "description": "`effect` and `audience` take one value for now: another is an addition to the contract, made with its decision.",
+        "properties": {
+          "audience": {
+            "const": "agent",
+            "title": "Audience",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 4096,
+            "title": "Description",
+            "type": "string"
+          },
+          "effect": {
+            "const": "read",
+            "title": "Effect",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "name": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "effect",
+          "audience",
+          "description",
+          "input_schema"
+        ],
+        "title": "ManifestTool",
         "type": "object"
       },
       "ManualCadence": {
@@ -819,6 +1186,30 @@
           "plan_confirmation"
         ],
         "title": "Phase",
+        "type": "object"
+      },
+      "RegisteredExtension": {
+        "description": "A registered version: its manifest as it was read back, the hash that names the whole of it, and when.",
+        "properties": {
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ExtensionManifest"
+          },
+          "registered_at": {
+            "format": "date-time",
+            "title": "Registered At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest",
+          "content_hash",
+          "registered_at"
+        ],
+        "title": "RegisteredExtension",
         "type": "object"
       },
       "SaveStatuteRequest": {
@@ -1078,6 +1469,46 @@
         "title": "Target",
         "type": "object"
       },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
       "VersionPage": {
         "description": "`next` is the `before` of the following page, null on the last one.",
         "properties": {
@@ -1184,6 +1615,250 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/extensions": {
+      "get": {
+        "operationId": "list_extensions_api_v1_extensions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9-]{0,62}/[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "List Extensions"
+      },
+      "post": {
+        "description": "201 when the version is new, 200 when the same manifest was already registered.",
+        "operationId": "register_extension_api_v1_extensions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionManifest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredExtension"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredExtension"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Register Extension"
+      }
+    },
+    "/api/v1/extensions/{extension}/versions/{version}": {
+      "get": {
+        "operationId": "get_extension_version_api_v1_extensions__extension__versions__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "extension",
+            "required": true,
+            "schema": {
+              "title": "Extension",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredExtension"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Extension Version"
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "get_me_api_v1_me_get",

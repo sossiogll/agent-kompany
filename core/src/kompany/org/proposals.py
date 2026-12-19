@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import Connection, func, insert, select, text
 
 from kompany import ledger
+from kompany.catalog import VersionOverview, overviews
 from kompany.org.changes import Change, changes
 from kompany.org.document import Statute, parse_document
 from kompany.org.errors import statute_errors
@@ -68,6 +69,8 @@ class Preview:
 
     base_version: int | None
     changes: list[Change]
+    # The extensions the document adds or moves to another version, by name.
+    extensions: list[VersionOverview]
 
 
 def preview(connection: Connection, organization_id: UUID, document: Any) -> Preview:
@@ -76,7 +79,11 @@ def preview(connection: Connection, organization_id: UUID, document: Any) -> Pre
     statute = parse_document(document)
     base_version = version_in_force(connection, organization_id)
     canonical = canonical_if_valid(connection, organization_id, statute, (base_version or 0) + 1)
-    return Preview(base_version, changes(read_statute(connection, organization_id), canonical))
+    before = read_statute(connection, organization_id)
+    in_force = {} if before is None else before["extensions"]
+    moved = [(name, version) for name, version in canonical["extensions"].items() if in_force.get(name) != version]
+    found = overviews(connection, moved)
+    return Preview(base_version, changes(before, canonical), [found[key] for key in sorted(moved)])
 
 
 def canonical_if_valid(

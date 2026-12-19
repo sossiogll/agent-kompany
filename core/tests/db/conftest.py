@@ -4,12 +4,13 @@ from uuid import UUID, uuid4
 
 import pytest
 from support import NOW
+from support_manifest import SETTINGS, register
+from support_manifest import tool as declared
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, insert, text
 
 from kompany.api import create_app
 from kompany.api.deps import current_time
-from kompany.catalog import ToolDeclaration, register_version
 from kompany.config import ApiSettings
 from kompany.org import create_organization
 from kompany.storage.migrate import upgrade
@@ -63,6 +64,7 @@ def app(engine, clock):
         listen_host="127.0.0.1",
         listen_port=8080,
         allowed_hosts=("testserver",),
+        extensions=SETTINGS,
     )
     application = create_app(settings, engine)
     application.dependency_overrides[current_time] = lambda: clock.now
@@ -75,14 +77,14 @@ def client(app):
     return TestClient(app, base_url="https://testserver")
 
 
-def tool(name: str, *parameters: str) -> ToolDeclaration:
-    return ToolDeclaration(name, "", {"type": "object", "properties": {parameter: {} for parameter in parameters}})
+def tool(name: str, *parameters: str):
+    return declared(name, "", {"type": "object", "properties": {parameter: {} for parameter in parameters}})
 
 
 @pytest.fixture
 def catalog(engine):
     with engine.begin() as connection:
-        register_version(
+        register(
             connection,
             "github",
             "1.2.0",
@@ -91,9 +93,8 @@ def catalog(engine):
                 tool("count_open_issues", "repository"),
                 tool("create_pull_request", "repository", "title"),
             ],
-            NOW,
         )
-        register_version(connection, "files", "1.0.0", [tool("read", "path"), tool("write", "path")], NOW)
+        register(connection, "files", "1.0.0", [tool("read", "path"), tool("write", "path")])
 
 
 @pytest.fixture

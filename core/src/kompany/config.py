@@ -7,6 +7,19 @@ DATABASE_URL_PREFIX = "postgresql+psycopg://"
 API_LISTEN_VARIABLE = "KOMPANY_API_LISTEN"
 ALLOWED_HOSTS_VARIABLE = "KOMPANY_ALLOWED_HOSTS"
 KAGENT_NAMESPACE_VARIABLE = "KOMPANY_KAGENT_NAMESPACE"
+SUBSTRATE_NAMESPACE_VARIABLE = "KOMPANY_SUBSTRATE_NAMESPACE"
+KOMPANY_NAMESPACE_VARIABLE = "KOMPANY_NAMESPACE"
+INTERNAL_ORIGINS_VARIABLE = "KOMPANY_INTERNAL_ORIGINS"
+EXTENSION_MAX_TIMEOUT_VARIABLE = "KOMPANY_EXTENSION_MAX_TIMEOUT"
+EXTENSION_MAX_RESPONSE_BYTES_VARIABLE = "KOMPANY_EXTENSION_MAX_RESPONSE_BYTES"
+# What the installation must always say about the extensions; the list of internal origins is the only optional one.
+EXTENSION_VARIABLES = (
+    KAGENT_NAMESPACE_VARIABLE,
+    SUBSTRATE_NAMESPACE_VARIABLE,
+    KOMPANY_NAMESPACE_VARIABLE,
+    EXTENSION_MAX_TIMEOUT_VARIABLE,
+    EXTENSION_MAX_RESPONSE_BYTES_VARIABLE,
+)
 KAGENT_HARNESS_VARIABLE = "KOMPANY_KAGENT_HARNESS"
 KAGENT_MCP_SERVER_VARIABLE = "KOMPANY_KAGENT_MCP_SERVER"
 KUBERNETES_API_URL_VARIABLE = "KOMPANY_KUBERNETES_API_URL"
@@ -25,6 +38,10 @@ MAX_READY_TIMEOUT = 3600
 HTTPS_PREFIX = "https://"
 MIN_GRPC_TIMEOUT = 1
 MAX_GRPC_TIMEOUT = 30
+# The guest closes a process after an hour and truncates every stream past 10 MiB: a manifest cannot ask for more than the
+# guest gives, whatever the installation concedes.
+MAX_EXTENSION_TIMEOUT = 3600
+MAX_EXTENSION_RESPONSE_BYTES = 10485760
 # The audiences of kagent's own services: a token any agent holds for them would pass here if the core accepted them.
 KAGENT_AUDIENCES = ("kagent-agent-info", "kagent-runtime")
 
@@ -32,6 +49,22 @@ KAGENT_AUDIENCES = ("kagent-agent-info", "kagent-runtime")
 DNS_LABEL = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")
 DNS_SUBDOMAIN = re.compile(rf"{DNS_LABEL.pattern}(\.{DNS_LABEL.pattern})*")
 MAX_SUBDOMAIN_LENGTH = 253
+
+# The only way to write a service of the cluster: `<service>.<namespace>.svc.cluster.local` and a port. It lives here,
+# the lowest layer, because the configuration and the catalog both judge origins with it.
+INTERNAL_ORIGIN = re.compile(
+    rf"(http|https)://(?P<service>{DNS_LABEL.pattern})\.(?P<namespace>{DNS_LABEL.pattern})\.svc\.cluster\.local"
+    r":(?P<port>[1-9][0-9]{0,4})"
+)
+MAX_PORT = 65535
+
+
+def internal_origin_namespace(origin: str) -> str | None:
+    """The namespace of an origin written exactly as a service of the cluster, or None for any other text."""
+    found = INTERNAL_ORIGIN.fullmatch(origin)
+    if found is None or int(found["port"]) > MAX_PORT:
+        return None
+    return found["namespace"]
 
 
 class ConfigError(Exception):
@@ -48,11 +81,24 @@ class Settings:
 
 
 @dataclass(frozen=True)
+class ExtensionSettings:
+    """What the installation concedes to the extensions; a manifest asks and cannot exceed it."""
+
+    # The origins of the cluster an extension may reach, written exactly as `INTERNAL_ORIGIN` says; empty allows none.
+    internal_origins: frozenset[str]
+    # The namespaces of kagent, Substrate and Kompany: no extension reaches a service in them, whatever the list holds.
+    protected_namespaces: frozenset[str]
+    max_timeout_seconds: int
+    max_response_bytes: int
+
+
+@dataclass(frozen=True)
 class ApiSettings(Settings):
     listen_host: str
     listen_port: int
     # Values the Host header may take, lowercased and with the port when the proxy sends it.
     allowed_hosts: tuple[str, ...]
+    extensions: ExtensionSettings
 
 
 @dataclass(frozen=True)
@@ -119,13 +165,15 @@ def load_settings(environ: Mapping[str, str]) -> Settings:
 
 
 def load_api_settings(environ: Mapping[str, str]) -> ApiSettings:
-    _require(environ, (DATABASE_URL_VARIABLE, API_LISTEN_VARIABLE, ALLOWED_HOSTS_VARIABLE))
+    # Every missing variable is named in one error, the extensions' too.
+    _require(environ, (DATABASE_URL_VARIABLE, API_LISTEN_VARIABLE, ALLOWED_HOSTS_VARIABLE, *EXTENSION_VARIABLES))
     host, port = _listen(environ, API_LISTEN_VARIABLE)
     return ApiSettings(
         database_url=_database_url(environ),
         listen_host=host,
         listen_port=port,
         allowed_hosts=_allowed_hosts(environ[ALLOWED_HOSTS_VARIABLE]),
+        extensions=load_extension_settings(environ),
     )
 
 
@@ -136,10 +184,10 @@ def _kubernetes_name(environ: Mapping[str, str], variable: str, pattern: re.Patt
     return value
 
 
-def _seconds(environ: Mapping[str, str], variable: str, minimum: int, maximum: int) -> int:
+def _whole_number(environ: Mapping[str, str], variable: str, minimum: int, maximum: int, unit: str) -> int:
     value = environ[variable]
     if not value.isascii() or not value.isdigit() or not minimum <= int(value) <= maximum:
-        raise ConfigError(f"{variable} must be a whole number of seconds between {minimum} and {maximum}")
+        raise ConfigError(f"{variable} must be a whole number of {unit} between {minimum} and {maximum}")
     return int(value)
 
 
@@ -155,6 +203,39 @@ def _audience(environ: Mapping[str, str]) -> str:
     if value != value.strip() or value in KAGENT_AUDIENCES:
         raise ConfigError(f"{MCP_AUDIENCE_VARIABLE} must have no surrounding whitespace and not name a service of kagent")
     return value
+
+
+def _internal_origins(environ: Mapping[str, str], protected: frozenset[str]) -> frozenset[str]:
+    value = environ.get(INTERNAL_ORIGINS_VARIABLE, "")
+    if not value.strip():
+        return frozenset()
+    origins = tuple(origin.strip() for origin in value.split(","))
+    namespaces = [internal_origin_namespace(origin) for origin in origins]
+    if None in namespaces:
+        raise ConfigError(
+            f"{INTERNAL_ORIGINS_VARIABLE} must be a comma-separated list of origins written as "
+            "http(s)://<service>.<namespace>.svc.cluster.local:<port>"
+        )
+    # A list that names one of these would let an extension reach the system it runs inside: the processes do not start.
+    if protected.intersection(namespaces):
+        raise ConfigError(f"{INTERNAL_ORIGINS_VARIABLE} must not name a namespace of kagent, Substrate or Kompany")
+    return frozenset(origins)
+
+
+def load_extension_settings(environ: Mapping[str, str]) -> ExtensionSettings:
+    _require(environ, EXTENSION_VARIABLES)
+    protected = frozenset(
+        _kubernetes_name(environ, variable, DNS_LABEL)
+        for variable in (KAGENT_NAMESPACE_VARIABLE, SUBSTRATE_NAMESPACE_VARIABLE, KOMPANY_NAMESPACE_VARIABLE)
+    )
+    return ExtensionSettings(
+        internal_origins=_internal_origins(environ, protected),
+        protected_namespaces=protected,
+        max_timeout_seconds=_whole_number(environ, EXTENSION_MAX_TIMEOUT_VARIABLE, 1, MAX_EXTENSION_TIMEOUT, "seconds"),
+        max_response_bytes=_whole_number(
+            environ, EXTENSION_MAX_RESPONSE_BYTES_VARIABLE, 1, MAX_EXTENSION_RESPONSE_BYTES, "bytes"
+        ),
+    )
 
 
 def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
@@ -177,7 +258,7 @@ def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
         api_url=_https_url(environ, KUBERNETES_API_URL_VARIABLE),
         token_file=environ[KUBERNETES_TOKEN_FILE_VARIABLE],
         ca_file=environ[KUBERNETES_CA_FILE_VARIABLE],
-        ready_timeout=_seconds(environ, KAGENT_READY_TIMEOUT_VARIABLE, MIN_READY_TIMEOUT, MAX_READY_TIMEOUT),
+        ready_timeout=_whole_number(environ, KAGENT_READY_TIMEOUT_VARIABLE, MIN_READY_TIMEOUT, MAX_READY_TIMEOUT, "seconds"),
     )
 
 
@@ -208,6 +289,6 @@ def load_mcp_settings(environ: Mapping[str, str]) -> McpSettings:
         ca_file=environ[IDP_CA_FILE_VARIABLE],
         audience=_audience(environ),
         kagent_address=environ[KAGENT_GRPC_ADDRESS_VARIABLE],
-        kagent_timeout=_seconds(environ, KAGENT_GRPC_TIMEOUT_VARIABLE, MIN_GRPC_TIMEOUT, MAX_GRPC_TIMEOUT),
+        kagent_timeout=_whole_number(environ, KAGENT_GRPC_TIMEOUT_VARIABLE, MIN_GRPC_TIMEOUT, MAX_GRPC_TIMEOUT, "seconds"),
         kagent_namespace=_kubernetes_name(environ, KAGENT_NAMESPACE_VARIABLE, DNS_LABEL),
     )

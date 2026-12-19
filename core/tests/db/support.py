@@ -5,8 +5,8 @@ import json
 from datetime import UTC, datetime
 
 from sqlalchemy import text
+from support_manifest import register, tool
 
-from kompany.catalog import ToolDeclaration, register_version
 from kompany.ledger.chain import canonical_json
 from kompany.org import approve, deployments, propose
 
@@ -174,7 +174,7 @@ def record(engine, org, version, free=EVERY, approval=(), revision="r1", agent_i
 
 def register_notes(engine, version="1.0.0", schema=NOTE, description="Write a note"):
     with engine.begin() as connection:
-        register_version(connection, "notes", version, [ToolDeclaration("write", description, schema)], NOW)
+        register(connection, "notes", version, [tool("write", description, schema)])
 
 
 def notes(version="1.0.0", **rule) -> dict:

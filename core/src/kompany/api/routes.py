@@ -5,11 +5,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import Connection
 
-from kompany import access, org
+from kompany import access, catalog, org
 from kompany.access import SESSION_LIFETIME
 from kompany.api import models
 from kompany.api.deps import COOKIE_PATH, SESSION_COOKIE, Authenticated, authenticated, current_time, owner, transaction
 from kompany.api.models import AccountOut, ErrorResponse, LoginRequest, SessionOut, SetupRequest, SetupState
+from kompany.catalog.manifest import EXTENSION_NAME, VERSION
 from kompany.org import deployments
 
 router = APIRouter(prefix="/api/v1")
@@ -19,6 +20,8 @@ OWNER_ERRORS = {401: ERRORS, 403: ERRORS}
 
 DEFAULT_PAGE = 50
 MAX_PAGE = 100
+# `<extension>/<version>`: neither part holds a `/`, so the first one splits.
+EXTENSION_CURSOR = rf"^{EXTENSION_NAME.pattern}/{VERSION.pattern}$"
 
 
 def _account_out(account: access.Account) -> AccountOut:
@@ -93,6 +96,72 @@ def log_out_everywhere(
     caller: Authenticated = Depends(authenticated), connection: Connection = Depends(transaction)
 ) -> None:
     access.log_out_everywhere(connection, caller.account.id)
+
+
+def _registered_extension(found: catalog.ExtensionVersion) -> models.RegisteredExtension:
+    document = catalog.canonical_manifest(found.extension, found.version, found.manifest_schema, found.runtime, found.tools)
+    return models.RegisteredExtension(
+        manifest=catalog.ExtensionManifest.model_validate(document),
+        content_hash=found.content_hash,
+        registered_at=found.registered_at,
+    )
+
+
+@router.post(
+    "/extensions",
+    status_code=201,
+    response_model=models.RegisteredExtension,
+    responses={200: {"model": models.RegisteredExtension}, **OWNER_ERRORS, 409: ERRORS, 413: ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def register_extension(
+    body: catalog.ExtensionManifest,
+    request: Request,
+    response: Response,
+    connection: Connection = Depends(transaction),
+    now: datetime = Depends(current_time),
+) -> models.RegisteredExtension:
+    """201 when the version is new, 200 when the same manifest was already registered."""
+    registered = catalog.register_version(connection, body, request.app.state.extensions, now)
+    if not registered.created:
+        response.status_code = 200
+    return _registered_extension(registered.version)
+
+
+@router.get(
+    "/extensions",
+    response_model=models.ExtensionPage,
+    responses={**OWNER_ERRORS, 422: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def list_extensions(
+    after: str | None = Query(None, pattern=EXTENSION_CURSOR),
+    limit: int = Query(DEFAULT_PAGE, ge=1, le=MAX_PAGE),
+    connection: Connection = Depends(transaction),
+) -> models.ExtensionPage:
+    found = catalog.list_versions(connection, None if after is None else tuple(after.split("/")), limit + 1)
+    page = found[:limit]
+    return models.ExtensionPage(
+        items=[
+            models.ExtensionVersionSummary(
+                name=item.extension, version=item.version, content_hash=item.content_hash, registered_at=item.registered_at
+            )
+            for item in page
+        ],
+        next=f"{page[-1].extension}/{page[-1].version}" if len(found) > limit else None,
+    )
+
+
+@router.get(
+    "/extensions/{extension}/versions/{version}",
+    response_model=models.RegisteredExtension,
+    responses={**OWNER_ERRORS, 404: ERRORS},
+    dependencies=[Depends(owner)],
+)
+def get_extension_version(
+    extension: str, version: str, connection: Connection = Depends(transaction)
+) -> models.RegisteredExtension:
+    return _registered_extension(catalog.get_version(connection, extension, version))
 
 
 def _organization(found: org.Organization) -> models.Organization:
@@ -181,6 +250,15 @@ def get_statute_changes(
     return models.Changes(
         base_version=preview.base_version,
         changes=[models.Change(**vars(change)) for change in preview.changes],
+        extensions=[
+            models.ExtensionChange(
+                name=found.extension,
+                version=found.version,
+                origins=[models.ExtensionOrigin(**vars(origin)) for origin in found.origins],
+                tools=[models.ExtensionToolEffect(**vars(tool)) for tool in found.tools],
+            )
+            for found in preview.extensions
+        ],
     )
 
 

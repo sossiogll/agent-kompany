@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from kompany.catalog import ToolDeclaration, register_version
+from support_manifest import register, tool
 
 pytestmark = pytest.mark.db
 
@@ -19,11 +19,11 @@ STATUTE_TABLES = (
     "goal_audience",
 )
 
-READ = ToolDeclaration("read", "", {"type": "object", "properties": {"path": {}, "depth": {}}})
-WRITE = ToolDeclaration("write", "", {"type": "object", "properties": {"path": {}, "data": {}}})
-LIST = ToolDeclaration("list", "", {"type": "object", "properties": {"path": {}}})
-DELETE = ToolDeclaration("delete", "", {"type": "object", "properties": {"path": {}}})
-READ_WITHOUT_PATH = ToolDeclaration("read", "", {"type": "object", "properties": {"depth": {}}})
+READ = tool("read", "", {"type": "object", "properties": {"path": {}, "depth": {}}})
+WRITE = tool("write", "", {"type": "object", "properties": {"path": {}, "data": {}}})
+LIST = tool("list", "", {"type": "object", "properties": {"path": {}}})
+DELETE = tool("delete", "", {"type": "object", "properties": {"path": {}}})
+READ_WITHOUT_PATH = tool("read", "", {"type": "object", "properties": {"depth": {}}})
 CATALOG = (
     ("files", "1.0.0", [READ, WRITE, LIST]),
     ("files", "1.1.0", [READ, WRITE, LIST, DELETE]),
@@ -122,7 +122,7 @@ def statute(engine):
     """A valid statute for one organization, over a catalog of a few versions."""
     with engine.begin() as connection:
         for extension, version, tools in CATALOG:
-            register_version(connection, extension, version, tools, NOW)
+            register(connection, extension, version, tools)
     run(engine, *statute_rows())
     return engine
 

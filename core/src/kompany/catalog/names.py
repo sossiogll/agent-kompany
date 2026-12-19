@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from kompany.catalog.errors import CatalogError, ErrorCode
 from kompany.catalog.types import Tool
-from kompany.catalog.validation import EXTENSION_NAME, TOOL_NAME
+from kompany.catalog.manifest import EXTENSION_NAME, TOOL_NAME
 
 # OpenAI and Gemini accept 64 characters; a harness prefix such as `mcp__kompany__` (14) takes some of them, and 16
 # leaves room for a longer one. The limit sits where the name is born: a tool that exceeds it cannot be registered.

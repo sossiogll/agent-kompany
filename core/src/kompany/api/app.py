@@ -8,13 +8,14 @@ from sqlalchemy import Engine
 from kompany.api.body_limit import LimitRequestBody
 from kompany.api.errors import HOST_NOT_ALLOWED, error_response, install_error_handlers
 from kompany.api.routes import router
-from kompany.config import ApiSettings
+from kompany.config import ApiSettings, ExtensionSettings
 
 
-def _application(allowed_hosts: tuple[str, ...], engine: Engine | None) -> FastAPI:
+def _application(allowed_hosts: tuple[str, ...], engine: Engine | None, extensions: ExtensionSettings | None) -> FastAPI:
     # No docs or schema routes: the published contract is the openapi.json file.
     app = FastAPI(title="Kompany", version=version("kompany"), docs_url=None, redoc_url=None, openapi_url=None)
     app.state.engine = engine
+    app.state.extensions = extensions
     install_error_handlers(app)
     app.include_router(router)
     app.add_middleware(LimitRequestBody)
@@ -30,9 +31,9 @@ def _application(allowed_hosts: tuple[str, ...], engine: Engine | None) -> FastA
 
 
 def create_app(settings: ApiSettings, engine: Engine) -> FastAPI:
-    return _application(settings.allowed_hosts, engine)
+    return _application(settings.allowed_hosts, engine, settings.extensions)
 
 
 def openapi_schema() -> dict[str, Any]:
     """The schema depends on neither the settings nor the database, so it is generated without them."""
-    return _application((), None).openapi()
+    return _application((), None, None).openapi()

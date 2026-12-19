@@ -1,13 +1,11 @@
 import pytest
 from referencing.exceptions import Unresolvable
 
-from kompany.catalog import CatalogError, ErrorCode, ToolDeclaration
+from kompany.catalog import CatalogError, ErrorCode, ManifestTool
+from kompany.catalog.manifest import MAX_DESCRIPTION, MAX_TOOLS
 from kompany.catalog.validation import (
-    MAX_DESCRIPTION,
     MAX_INPUT_SCHEMA_BYTES,
     MAX_PARAMETER_NAME,
-    MAX_TOOLS,
-    content_hash,
     input_validator,
     validate_extension,
     validate_tools,
@@ -19,7 +17,10 @@ SCHEMA = {"type": "object", "properties": {"b": {"type": "string"}, "a": {"type"
 
 
 def tool(name="read", description="", schema=SCHEMA):
-    return ToolDeclaration(name, description, schema)
+    # Built without validation: the rules under test are the ones the catalog applies to whatever reaches it.
+    return ManifestTool.model_construct(
+        name=name, effect="read", audience="agent", description=description, input_schema=schema
+    )
 
 
 def code_of(call, *args) -> ErrorCode:
@@ -190,20 +191,6 @@ def test_messages_name_the_tool_and_never_echo_the_schema():
     assert "secret-field" not in str(error.value)
 
 
-def test_content_hash_does_not_depend_on_the_declaration_order():
-    first = validate_tools([tool("a"), tool("b", "other")])
-    second = validate_tools([tool("b", "other"), tool("a")])
-    assert content_hash(first) == content_hash(second)
-    assert len(content_hash(first)) == 64
-
-
-def test_content_hash_sorts_the_tools_itself():
-    validated = validate_tools([tool("a"), tool("b", "other")])
-    assert content_hash(validated[::-1]) == content_hash(validated)
-
-
-def test_content_hash_changes_with_any_part_of_the_content():
-    reference = content_hash(validate_tools([tool("a", "d")]))
-    assert content_hash(validate_tools([tool("c", "d")])) != reference
-    assert content_hash(validate_tools([tool("a", "e")])) != reference
-    assert content_hash(validate_tools([tool("a", "d", {"type": "object"})])) != reference
+def test_validated_tools_carry_their_effect_and_audience():
+    (validated,) = validate_tools([tool()])
+    assert (validated.effect, validated.audience) == ("read", "agent")

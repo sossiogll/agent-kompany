@@ -14,6 +14,7 @@ from sqlalchemy import (
     MetaData,
     Numeric,
     PrimaryKeyConstraint,
+    SmallInteger,
     Table,
     Text,
     UniqueConstraint,
@@ -94,9 +95,13 @@ extension_version = Table(
     Column("version", Text, primary_key=True),
     Column("content_hash", Text, nullable=False),
     Column("registered_at", DateTime(timezone=True), nullable=False),
+    Column("manifest_schema", SmallInteger, nullable=False),
+    Column("runtime", JSONB, nullable=False),
     CheckConstraint("extension ~ '^[a-z][a-z0-9-]{0,62}$'"),
     CheckConstraint("version ~ '^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$'"),
     CheckConstraint("char_length(content_hash) = 64"),
+    CheckConstraint("manifest_schema = 1"),
+    CheckConstraint("jsonb_typeof(runtime) = 'object'"),
 )
 
 catalog_tool = Table(
@@ -107,10 +112,14 @@ catalog_tool = Table(
     Column("name", Text, primary_key=True),
     Column("description", Text, nullable=False),
     Column("input_schema", JSONB, nullable=False),
+    Column("effect", Text, nullable=False),
+    Column("audience", Text, nullable=False),
     ForeignKeyConstraint(
         ["extension", "version"], [extension_version.c.extension, extension_version.c.version], ondelete="CASCADE"
     ),
     CheckConstraint("name ~ '^[A-Za-z0-9_-]{1,64}$'"),
+    CheckConstraint("effect = 'read'"),
+    CheckConstraint("audience = 'agent'"),
     CheckConstraint("char_length(description) <= 4096"),
     CheckConstraint("jsonb_typeof(input_schema) = 'object'"),
     CheckConstraint("char_length(extension) + 2 + char_length(name) <= 48", name="catalog_tool_exposed_name_length"),
