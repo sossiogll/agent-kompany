@@ -1,8 +1,9 @@
-import { useOutletContext } from "react-router";
+import { Link, useOutletContext } from "react-router";
 
 import Card from "@shared/ui/Card";
 import Section from "@shared/ui/Section";
 
+import { statutePaths } from "../routes";
 import Page from "../shell/Page";
 import { formatMoment } from "../ui/dates";
 import type { Organization } from "./organizations";
@@ -17,6 +18,9 @@ export default function OrganizationPage() {
 					{organization.statute_version === null
 						? "Non ancora scritto."
 						: `Versione ${organization.statute_version}.`}
+					<Link to={statutePaths(organization.id).general}>
+						{organization.statute_version === null ? "Scrivi lo statuto" : "Apri lo statuto"}
+					</Link>
 				</Section>
 				<Section title="Identificativo">
 					<span className="mono">{organization.id}</span>

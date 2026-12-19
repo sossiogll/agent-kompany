@@ -36,7 +36,7 @@ import {
 import AtteseBox from "../components/AtteseBox";
 import { moveQuestion } from "../components/AttesaLine";
 import Diary, { mergeVoci } from "../components/Diary";
-import MarkdownText from "../components/MarkdownText";
+import MarkdownText from "../ui/MarkdownText";
 import TaskFields, { type TaskDraft } from "../components/TaskFields";
 import PhaseChip from "../components/PhaseChip";
 import Avatar from "../ui/Avatar";

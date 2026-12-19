@@ -11,10 +11,11 @@ import { call, client, type Schema } from "../contract/client";
 
 export type Organization = Schema<"Organization">;
 
-const ORGANIZATIONS = "organizations";
+/** Everything that is read of the organizations. */
+export const organizationKey = ["organizations"] as const;
 
 const listQuery = infiniteQueryOptions({
-	queryKey: [ORGANIZATIONS, "list"],
+	queryKey: [...organizationKey, "list"],
 	queryFn: ({ pageParam }) =>
 		call(client.GET("/api/v1/organizations", { params: { query: pageParam ? { after: pageParam } : {} } })),
 	initialPageParam: null as string | null,
@@ -26,7 +27,7 @@ export const useOrganizations = () => useInfiniteQuery(listQuery);
 
 const organizationQuery = (id: string) =>
 	queryOptions({
-		queryKey: [ORGANIZATIONS, "one", id],
+		queryKey: [...organizationKey, "one", id],
 		queryFn: () =>
 			call(client.GET("/api/v1/organizations/{organization_id}", { params: { path: { organization_id: id } } }))
 	});

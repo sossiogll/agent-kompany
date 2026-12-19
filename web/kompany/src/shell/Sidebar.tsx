@@ -1,4 +1,4 @@
-import { Building2, ChevronDown, LogOut, Puzzle, UserRound } from "lucide-react";
+import { Building2, ChevronDown, LogOut, Puzzle, ScrollText, UserRound } from "lucide-react";
 import { Link, NavLink, useMatch } from "react-router";
 
 import Avatar from "@shared/ui/Avatar";
@@ -6,7 +6,7 @@ import { cx } from "@shared/ui/cx";
 import { initialOf } from "@shared/ui/names";
 
 import { useOrganization, useOrganizations } from "../organizations/organizations";
-import { organizationPath, ROUTES } from "../routes";
+import { organizationPath, ROUTES, statutePaths } from "../routes";
 import { roleLabel } from "../session/roles";
 import { useSignOut, type Account } from "../session/session";
 import FailureAlert from "../ui/FailureAlert";
@@ -95,6 +95,12 @@ export default function Sidebar({ account, open }: Props) {
 		<aside className={cx("sidebar", open && "open")}>
 			{current ? <OrganizationSwitcher current={current} /> : null}
 			<nav className="nav" aria-label="Sezioni">
+				{current ? (
+					<NavLink to={statutePaths(current).general}>
+						<ScrollText size={15} />
+						Statuto
+					</NavLink>
+				) : null}
 				<NavLink to={ROUTES.organizations}>
 					<Building2 size={15} />
 					Organizzazioni

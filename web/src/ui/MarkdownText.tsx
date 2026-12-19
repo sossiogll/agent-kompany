@@ -1,7 +1,7 @@
 import Markdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { cx } from "../ui/cx";
+import { cx } from "./cx";
 
 /**
  * Markdown con tabelle, caselle e testo barrato. L'HTML scritto nel testo resta

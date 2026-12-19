@@ -18,6 +18,8 @@ const MESSAGES: Record<string, string> = {
 	invalid_email: "L'email non è valida.",
 	invalid_name: "Il nome non può essere vuoto.",
 	version_conflict: "Questa versione è già registrata con un contenuto diverso: cambia il numero di versione.",
+	stale_proposal: "Intanto è stata approvata un'altra versione dello statuto: riparti da quella.",
+	no_statute: "L'organizzazione non ha ancora uno statuto.",
 	unknown_organization: "Questa organizzazione non esiste."
 };
 
