@@ -403,6 +403,7 @@ Decisione di Sossio sul punto aperto dal 2.7a: «Runs legge il Service».
 - **Il permesso è solo `get` sui `services`,** e solo nei namespace della lista: un `Role` per namespace, scritto da chi
   installa insieme alla lista.
 - **Limite:** un servizio cambiato dopo il controllo si vede al dispiegamento successivo. Il processo `mcp`, che non ha
-  permessi su Kubernetes (vincolo 5 dell'ADR 0004), non lo ricontrolla a ogni chiamata. Resta la difesa del gateway: verso
-  un nome diverso da quello di kagent non mette mai un'identità.
+  permessi su Kubernetes (vincolo 5 dell'ADR 0004), non lo ricontrolla a ogni chiamata. In quella finestra un'estensione
+  potrebbe arrivare a kagent con un'identità inventata: chiudere davvero la strada spetta a chi può creare servizi nei
+  namespace della lista.
 - Il resto del 2.7d non cambia.
