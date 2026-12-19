@@ -18,7 +18,7 @@ import Card from "../ui/Card";
 import { cx } from "../ui/cx";
 import SaveBar from "../ui/SaveBar";
 import Section from "../ui/Section";
-import MarkdownField from "./MarkdownField";
+import MarkdownField from "../ui/MarkdownField";
 
 // Come in app/lib/azienda.js.
 export const MISSIONE_MAX = 4000;

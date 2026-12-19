@@ -37,7 +37,7 @@ import {
 import AgentStatus from "../components/AgentStatus";
 import CountUp from "../components/CountUp";
 import InboxStrip from "../components/InboxStrip";
-import MarkdownText from "../components/MarkdownText";
+import MarkdownText from "../ui/MarkdownText";
 import PhaseChip from "../components/PhaseChip";
 import { Cuboid, Scene, useGrown } from "../components/Scene3D";
 import Avatar from "../ui/Avatar";

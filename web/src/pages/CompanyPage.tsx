@@ -14,7 +14,7 @@ import {
 	type Azienda
 } from "../api";
 import AziendaForm from "../components/AziendaForm";
-import MarkdownText from "../components/MarkdownText";
+import MarkdownText from "../ui/MarkdownText";
 import ObiettivoCard from "../components/ObiettivoCard";
 import Button from "../ui/Button";
 import Card from "../ui/Card";

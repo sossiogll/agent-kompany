@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 
-import { cx } from "../ui/cx";
+import { cx } from "./cx";
 import MarkdownText from "./MarkdownText";
 
 /**
