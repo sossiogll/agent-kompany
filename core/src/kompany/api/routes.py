@@ -279,6 +279,23 @@ def save_statute(
     )
 
 
+@router.post(
+    "/organizations/{organization_id}/statute/reapply",
+    response_model=models.StatuteVersion,
+    responses={**OWNER_ERRORS, 404: ERRORS, 409: ERRORS, 422: ERRORS, 500: ERRORS},
+)
+def reapply_statute(
+    organization_id: UUID,
+    body: models.ReapplyStatuteRequest,
+    account: access.Account = Depends(owner),
+    connection: Connection = Depends(transaction),
+    now: datetime = Depends(current_time),
+) -> dict[str, Any]:
+    return _statute_version(
+        org.reapply_statute(connection, organization_id, body.base_version, account.id, body.reason, now)
+    )
+
+
 @router.get(
     "/organizations/{organization_id}/statute/versions",
     response_model=models.VersionPage,

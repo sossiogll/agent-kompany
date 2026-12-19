@@ -1,6 +1,7 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 DATABASE_URL_VARIABLE = "KOMPANY_DATABASE_URL"
 DATABASE_URL_PREFIX = "postgresql+psycopg://"
@@ -33,6 +34,8 @@ IDP_CA_FILE_VARIABLE = "KOMPANY_IDP_CA_FILE"
 MCP_AUDIENCE_VARIABLE = "KOMPANY_MCP_AUDIENCE"
 KAGENT_GRPC_ADDRESS_VARIABLE = "KOMPANY_KAGENT_GRPC_ADDRESS"
 KAGENT_GRPC_TIMEOUT_VARIABLE = "KOMPANY_KAGENT_GRPC_TIMEOUT"
+KAGENT_WORKER_POOL_VARIABLE = "KOMPANY_KAGENT_WORKER_POOL"
+KAGENT_SNAPSHOT_LOCATION_VARIABLE = "KOMPANY_KAGENT_SNAPSHOT_LOCATION"
 MIN_READY_TIMEOUT = 1
 MAX_READY_TIMEOUT = 3600
 HTTPS_PREFIX = "https://"
@@ -59,12 +62,19 @@ INTERNAL_ORIGIN = re.compile(
 MAX_PORT = 65535
 
 
-def internal_origin_namespace(origin: str) -> str | None:
-    """The namespace of an origin written exactly as a service of the cluster, or None for any other text."""
+class InternalService(NamedTuple):
+    """The service of the cluster an internal origin names."""
+
+    namespace: str
+    name: str
+
+
+def internal_origin_service(origin: str) -> InternalService | None:
+    """The service of an origin written exactly as a service of the cluster, or None for any other text."""
     found = INTERNAL_ORIGIN.fullmatch(origin)
     if found is None or int(found["port"]) > MAX_PORT:
         return None
-    return found["namespace"]
+    return InternalService(found["namespace"], found["service"])
 
 
 class ConfigError(Exception):
@@ -129,6 +139,13 @@ class KagentSettings:
     ca_file: str
     # How long applying a version waits for kagent to prepare its agents, in seconds.
     ready_timeout: int
+    # Where to ask kagent, without a credential, whether its API is closed, and how long to wait for the answer.
+    grpc_address: str
+    grpc_timeout: int
+    # The pool Substrate runs the sandboxes in, and where it keeps their snapshots.
+    worker_pool: str
+    snapshot_location: str
+    extensions: ExtensionSettings
 
 
 def _require(environ: Mapping[str, str], names: tuple[str, ...]) -> None:
@@ -210,14 +227,14 @@ def _internal_origins(environ: Mapping[str, str], protected: frozenset[str]) -> 
     if not value.strip():
         return frozenset()
     origins = tuple(origin.strip() for origin in value.split(","))
-    namespaces = [internal_origin_namespace(origin) for origin in origins]
-    if None in namespaces:
+    services = [internal_origin_service(origin) for origin in origins]
+    if None in services:
         raise ConfigError(
             f"{INTERNAL_ORIGINS_VARIABLE} must be a comma-separated list of origins written as "
             "http(s)://<service>.<namespace>.svc.cluster.local:<port>"
         )
     # A list that names one of these would let an extension reach the system it runs inside: the processes do not start.
-    if protected.intersection(namespaces):
+    if protected.intersection(service.namespace for service in services):
         raise ConfigError(f"{INTERNAL_ORIGINS_VARIABLE} must not name a namespace of kagent, Substrate or Kompany")
     return frozenset(origins)
 
@@ -238,19 +255,45 @@ def load_extension_settings(environ: Mapping[str, str]) -> ExtensionSettings:
     )
 
 
+def _kagent_grpc(environ: Mapping[str, str]) -> tuple[str, int]:
+    """Where to reach kagent over gRPC and how long to wait, for the processes that ask it something."""
+    # Kept as it is written; checked as host:port because a scheme or a path would be taken for a name that does not resolve.
+    _listen(environ, KAGENT_GRPC_ADDRESS_VARIABLE)
+    timeout = _whole_number(environ, KAGENT_GRPC_TIMEOUT_VARIABLE, MIN_GRPC_TIMEOUT, MAX_GRPC_TIMEOUT, "seconds")
+    return environ[KAGENT_GRPC_ADDRESS_VARIABLE], timeout
+
+
+def _snapshot_location(environ: Mapping[str, str]) -> str:
+    value = environ[KAGENT_SNAPSHOT_LOCATION_VARIABLE]
+    if any(character.isspace() for character in value):
+        raise ConfigError(f"{KAGENT_SNAPSHOT_LOCATION_VARIABLE} must not hold white space")
+    return value
+
+
 def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
+    # The extensions' variables are named in the same error as the others; the namespace of kagent is both's.
     _require(
         environ,
         (
-            KAGENT_NAMESPACE_VARIABLE,
-            KAGENT_HARNESS_VARIABLE,
-            KAGENT_MCP_SERVER_VARIABLE,
-            KUBERNETES_API_URL_VARIABLE,
-            KUBERNETES_TOKEN_FILE_VARIABLE,
-            KUBERNETES_CA_FILE_VARIABLE,
-            KAGENT_READY_TIMEOUT_VARIABLE,
+            *dict.fromkeys(
+                (
+                    KAGENT_NAMESPACE_VARIABLE,
+                    KAGENT_HARNESS_VARIABLE,
+                    KAGENT_MCP_SERVER_VARIABLE,
+                    KUBERNETES_API_URL_VARIABLE,
+                    KUBERNETES_TOKEN_FILE_VARIABLE,
+                    KUBERNETES_CA_FILE_VARIABLE,
+                    KAGENT_READY_TIMEOUT_VARIABLE,
+                    KAGENT_GRPC_ADDRESS_VARIABLE,
+                    KAGENT_GRPC_TIMEOUT_VARIABLE,
+                    KAGENT_WORKER_POOL_VARIABLE,
+                    KAGENT_SNAPSHOT_LOCATION_VARIABLE,
+                    *EXTENSION_VARIABLES,
+                )
+            ),
         ),
     )
+    grpc_address, grpc_timeout = _kagent_grpc(environ)
     return KagentSettings(
         namespace=_kubernetes_name(environ, KAGENT_NAMESPACE_VARIABLE, DNS_LABEL),
         harness=_kubernetes_name(environ, KAGENT_HARNESS_VARIABLE, DNS_SUBDOMAIN),
@@ -259,6 +302,11 @@ def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
         token_file=environ[KUBERNETES_TOKEN_FILE_VARIABLE],
         ca_file=environ[KUBERNETES_CA_FILE_VARIABLE],
         ready_timeout=_whole_number(environ, KAGENT_READY_TIMEOUT_VARIABLE, MIN_READY_TIMEOUT, MAX_READY_TIMEOUT, "seconds"),
+        grpc_address=grpc_address,
+        grpc_timeout=grpc_timeout,
+        worker_pool=_kubernetes_name(environ, KAGENT_WORKER_POOL_VARIABLE, DNS_SUBDOMAIN),
+        snapshot_location=_snapshot_location(environ),
+        extensions=load_extension_settings(environ),
     )
 
 
@@ -278,8 +326,7 @@ def load_mcp_settings(environ: Mapping[str, str]) -> McpSettings:
         ),
     )
     host, port = _listen(environ, MCP_LISTEN_VARIABLE)
-    # Kept as it is written; checked as host:port because a scheme or a path would be taken for a name that does not resolve.
-    _listen(environ, KAGENT_GRPC_ADDRESS_VARIABLE)
+    kagent_address, kagent_timeout = _kagent_grpc(environ)
     return McpSettings(
         database_url=_database_url(environ),
         listen_host=host,
@@ -288,7 +335,7 @@ def load_mcp_settings(environ: Mapping[str, str]) -> McpSettings:
         jwks_url=_https_url(environ, IDP_JWKS_URL_VARIABLE),
         ca_file=environ[IDP_CA_FILE_VARIABLE],
         audience=_audience(environ),
-        kagent_address=environ[KAGENT_GRPC_ADDRESS_VARIABLE],
-        kagent_timeout=_whole_number(environ, KAGENT_GRPC_TIMEOUT_VARIABLE, MIN_GRPC_TIMEOUT, MAX_GRPC_TIMEOUT, "seconds"),
+        kagent_address=kagent_address,
+        kagent_timeout=kagent_timeout,
         kagent_namespace=_kubernetes_name(environ, KAGENT_NAMESPACE_VARIABLE, DNS_LABEL),
     )

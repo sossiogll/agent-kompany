@@ -24,6 +24,9 @@ func TestMain(m *testing.M) {
 		runFake(mode)
 		return
 	}
+	if path := os.Getenv("BRIDGE_REQUEST"); path != "" {
+		os.Exit(run([]string{"call", path}, os.Stdout, os.Stderr))
+	}
 	code := func() int {
 		dir, err := os.MkdirTemp("", "bridge-test-")
 		if err != nil {

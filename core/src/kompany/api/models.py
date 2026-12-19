@@ -168,12 +168,22 @@ class Changes(BaseModel):
     extensions: list[ExtensionChange]
 
 
+Reason = Annotated[str, StringConstraints(max_length=MAX_REASON_LENGTH, pattern=NO_NUL)]
+
+
 class SaveStatuteRequest(Request):
     """`base_version` is the version in force the document was written from, null when there was none."""
 
     document: Statute
     base_version: Annotated[int, Field(ge=1)] | None
-    reason: Annotated[str, StringConstraints(max_length=MAX_REASON_LENGTH, pattern=NO_NUL)]
+    reason: Reason
+
+
+class ReapplyStatuteRequest(Request):
+    """`base_version` is the latest approved version, which must be in force: it is saved again as it is."""
+
+    base_version: Annotated[int, Field(ge=1)]
+    reason: Reason
 
 
 class DeploymentTools(BaseModel):

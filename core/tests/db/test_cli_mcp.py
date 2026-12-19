@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import text
 
 from kompany.cli import MCP_CONCURRENCY, main
+from kompany.kagent import KagentError, KagentErrorCode
 from kompany.mcp import NoExecutor
 
 pytestmark = pytest.mark.db
@@ -22,6 +23,9 @@ MCP_VARIABLES = {
 
 def environ(database_url, **changes):
     return {"KOMPANY_DATABASE_URL": database_url, **MCP_VARIABLES} | changes
+
+
+asked: list[tuple] = []
 
 
 class Closed:
@@ -46,8 +50,10 @@ def served(monkeypatch):
     """Stands in for uvicorn, which would not return, and records what it was asked to serve."""
     Closed.built = []
     runs = []
+    asked.clear()
     monkeypatch.setattr("kompany.cli.GrpcAgentIdentities", Closed)
     monkeypatch.setattr("kompany.cli.uvicorn.run", lambda app, **options: runs.append((app, options)))
+    monkeypatch.setattr("kompany.cli.require_closed", lambda *arguments: asked.append(arguments))
     return runs
 
 
@@ -84,6 +90,7 @@ def test_mcp_migrates_and_serves_with_uvicorn_as_declared(empty_engine, database
     (built,) = Closed.built
     assert built.arguments == ("kagent.example:8083", 7)
     assert built.closed
+    assert asked == [("kagent.example:8083", 7)]
 
 
 def test_the_sdk_logger_is_quiet_about_each_request(database_url, served):
@@ -105,3 +112,18 @@ def test_kagent_is_released_when_the_server_fails(database_url, served, monkeypa
     with pytest.raises(RuntimeError):
         main(["mcp"], environ(database_url))
     assert Closed.built[0].closed
+
+
+@pytest.mark.parametrize("code", [KagentErrorCode.OPEN, KagentErrorCode.UNREACHABLE])
+def test_mcp_does_not_start_when_kagent_is_not_proved_closed_and_the_database_is_untouched(
+    empty_engine, database_url, served, monkeypatch, capsys, code
+):
+    def failing(*arguments):
+        raise KagentError(code, "kagent answered ABORTED")
+
+    monkeypatch.setattr("kompany.cli.require_closed", failing)
+    assert main(["mcp"], environ(database_url)) == 1
+    assert capsys.readouterr().err == f"kompany: {code}: kagent answered ABORTED\n"
+    assert served == [] and Closed.built == []
+    with empty_engine.connect() as connection:
+        assert connection.execute(text("SELECT to_regnamespace('kompany')")).scalar_one() is None

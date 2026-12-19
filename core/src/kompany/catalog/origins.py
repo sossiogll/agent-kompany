@@ -9,7 +9,7 @@ that opens the connection decides, and this function promises no more than what 
 import re
 
 from kompany.catalog.errors import CatalogError, ErrorCode
-from kompany.config import DNS_LABEL, MAX_PORT, ExtensionSettings, internal_origin_namespace
+from kompany.config import DNS_LABEL, MAX_PORT, ExtensionSettings, internal_origin_service
 
 MAX_HOST_LENGTH = 253
 HTTPS = "https://"
@@ -27,10 +27,10 @@ def check_origin(origin: str, settings: ExtensionSettings) -> None:
     `invalid_origin` is a form that is never acceptable; `origin_not_allowed` is a service of the cluster that the
     installation does not grant: it can change with the installation, so it is told apart.
     """
-    namespace = internal_origin_namespace(origin)
-    if namespace is not None:
+    service = internal_origin_service(origin)
+    if service is not None:
         # Both are asked at every call: the installation may add a protected namespace or drop an origin after a manifest.
-        if namespace in settings.protected_namespaces or origin not in settings.internal_origins:
+        if service.namespace in settings.protected_namespaces or origin not in settings.internal_origins:
             raise CatalogError(ErrorCode.ORIGIN_NOT_ALLOWED, f"the origin {origin!r} is not granted by the installation")
         return
     _check_public(origin)

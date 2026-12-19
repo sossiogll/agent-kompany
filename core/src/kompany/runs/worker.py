@@ -56,6 +56,7 @@ def run(
     engine: Engine,
     kagent: Kagent,
     settings: KagentSettings,
+    require_closed: Callable[[], None],
     stop: threading.Event,
     now_fn: Callable[[], datetime] = _now,
     sweep_interval: float = SWEEP_INTERVAL,
@@ -67,7 +68,7 @@ def run(
         listener.execute(text(f"LISTEN {deployments.NOTIFY_CHANNEL}"))
         notifications = listener.connection.driver_connection
         while not stop.is_set():
-            _drain(engine, kagent, settings, locks, stop, now_fn)
+            _drain(engine, kagent, settings, require_closed, locks, stop, now_fn)
             _wait(notifications, stop, sweep_interval, stop_check_interval)
 
 
@@ -87,6 +88,7 @@ def _drain(
     engine: Engine,
     kagent: Kagent,
     settings: KagentSettings,
+    require_closed: Callable[[], None],
     locks: Connection,
     stop: threading.Event,
     now_fn: Callable[[], datetime],
@@ -102,13 +104,14 @@ def _drain(
             if stop.is_set():
                 return
             tried.add((organization_id, version))
-            _work(engine, kagent, settings, locks, organization_id, version, now_fn, stop)
+            _work(engine, kagent, settings, require_closed, locks, organization_id, version, now_fn, stop)
 
 
 def _work(
     engine: Engine,
     kagent: Kagent,
     settings: KagentSettings,
+    require_closed: Callable[[], None],
     locks: Connection,
     organization_id: UUID,
     version: int,
@@ -121,7 +124,9 @@ def _work(
         with engine.begin() as connection:
             if not deployments.start(connection, organization_id, version, now_fn()):
                 return
-        outcome = apply_version(engine, kagent, settings, organization_id, version, now_fn, stopping=stop.is_set)
+        outcome = apply_version(
+            engine, kagent, settings, require_closed, organization_id, version, now_fn, stopping=stop.is_set
+        )
         logger.info(
             "deployment organization=%s version=%s outcome=%s code=%s",
             organization_id,
