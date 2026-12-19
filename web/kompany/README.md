@@ -44,6 +44,7 @@ TLS (Chrome and Firefox do, Safari does not).
   away, or the session ends. The same pages show an approved version, where nothing can be changed. A choice nobody has
   made yet is null and is sent as it is: the core says what is missing and where. Something in use is taken away only
   after its uses, so that nothing else in the document changes in silence.
+- The sizes of the texts (`contract/limits.ts`) are only counted; a test compares them with the contract.
 - A failure to reach the core is never shown as an empty list or as a session that ended.
 - Only `src/contract/client.ts` calls the network, and only `ui` and `styles` are taken from ai-company's client: a test
   (`tests/boundaries.test.ts`) fails otherwise.

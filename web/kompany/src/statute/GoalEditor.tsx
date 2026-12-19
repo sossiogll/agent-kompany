@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 
 import { cx } from "@shared/ui/cx";
 
+import { LIMITS } from "../contract/limits";
 import Choice from "../ui/Choice";
+import Count from "../ui/Count";
 import NumberInput from "../ui/NumberInput";
 import RemoveButton from "../ui/RemoveButton";
 import Select from "../ui/Select";
 import { settledGoal, toggled, type Agent, type Goal, type Phase } from "./document";
-import { DAYS, GOAL_STATES } from "./labels";
+import { BOUNDS, DAYS, GOAL_STATES } from "./labels";
 
 function Part({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
 	return (
@@ -18,11 +20,6 @@ function Part({ label, hint, children }: { label: string; hint?: string; childre
 		</div>
 	);
 }
-
-const BOUNDS: ["min" | "max", string][] = [
-	["min", "Almeno"],
-	["max", "Al più"]
-];
 
 interface Props {
 	goal: Goal;
@@ -59,18 +56,22 @@ export default function GoalEditor({ goal, agents, phases, onChange, onRemove }:
 					className="field"
 					aria-label="Titolo"
 					required
+					maxLength={LIMITS.goalTitle}
 					value={goal.title}
 					onChange={event => set({ title: event.target.value })}
 				/>
+				<Count value={goal.title} max={LIMITS.goalTitle} />
 			</Part>
 			<Part label="Descrizione">
 				<textarea
 					className="field"
 					aria-label="Descrizione"
 					rows={2}
+					maxLength={LIMITS.goalDescription}
 					value={goal.description}
 					onChange={event => set({ description: event.target.value })}
 				/>
+				<Count value={goal.description} max={LIMITS.goalDescription} />
 			</Part>
 			<Part label="Per chi" hint="Entra nelle istruzioni solo di questi agenti.">
 				<div className="obj-chips" role="group" aria-label="Per chi">

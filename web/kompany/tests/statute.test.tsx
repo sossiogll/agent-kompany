@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 
 import { registered } from "./manifests";
-import { approved, statute } from "./statutes";
+import { agent, approved, goal, statute } from "./statutes";
 import { ADA, fakeCore, json, open, refused } from "./support";
 
 const ID = "00000000-0000-4000-8000-00000000000a";
@@ -155,4 +155,19 @@ it("shows an approved version with nothing that can change it", async () => {
 	expect(name.matches(":disabled") || name.closest("fieldset")?.disabled).toBe(true);
 	expect(screen.queryByRole("button", { name: "Rivedi e salva" })).toBeNull();
 	expect(screen.getByText("Scrive il codice.").tagName).toBe("P");
+});
+
+it("shows who an agent decides for, and the goals of each in the org chart", async () => {
+	const agents = [agent(), agent({ id: "qa", name: "Collaudo", reports_to: "dev", tools: {} })];
+	fakeCore({ ...CORE, [`GET ${API}/statute`]: json(approved(1, statute({ agents, goals: [goal({ for: "all" })] }))) });
+	open(`/o/${ID}/statuto/agenti`);
+	const chart = within(await screen.findByRole("region", { name: "Organigramma" }));
+	const boss = chart.getByRole("link", { name: /Sviluppatore/ });
+	expect(boss.textContent).toContain("Responsabile di: Meno difettial più 5 · ogni lunedì");
+	const report = chart.getByRole("link", { name: /Collaudo/ });
+	expect(report.textContent).toContain("Meno difetti");
+	expect(report.textContent).not.toContain("Responsabile di");
+	fireEvent.click(boss);
+	const decides = await screen.findByText(/Decide per:/);
+	expect(within(decides).getByRole("link", { name: "Collaudo" })).toBeDefined();
 });
