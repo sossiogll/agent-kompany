@@ -1,0 +1,5 @@
+*
+!core/openapi.json
+!web
+web/node_modules
+web/**/dist
