@@ -1,6 +1,6 @@
 # ADR 0005 — Le estensioni: manifest, sandbox e ponte
 
-- **Stato:** proposto il 2026-12-19, in attesa di decisione
+- **Stato:** accettato il 2026-12-19 (proposto lo stesso giorno)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -294,7 +294,8 @@ il server non dovrebbe fare.
 
 ## Decisione
 
-In attesa di Sossio. Le scelte da confermare:
+Accettato da Sossio il 2026-12-19: «Accetto l'ADR». La decisione copre la raccomandazione, il piano 2.7a–2.7f e queste
+quattro scelte:
 
 1. **`trusted-proxy` come condizione di sicurezza** dell'installazione, con la perdita dell'interfaccia di kagent.
 2. **Il processo `mcp` esegue le chiamate,** e il vincolo 5 dell'ADR 0004 cambia in: «nessun segreto verso kagent e nessun
@@ -303,12 +304,15 @@ In attesa di Sossio. Le scelte da confermare:
 4. **Il server di GitHub come prima estensione,** con un token creato da Sossio.
 
 Sossio ha chiesto il 2026-12-19, commentando la proposta, di aggiungere i servizi del cluster ammessi da una lista
-dell'installazione e il comando per riapplicare uno statuto: «Sì, aggiorna l'ADR con entrambe le aggiunte». Riguarda il
-contenuto della proposta, non la sua accettazione.
+dell'installazione e il comando per riapplicare uno statuto: «Sì, aggiorna l'ADR con entrambe le aggiunte». Sono
+parte di ciò che ha accettato.
+
+Non copre i permessi che si chiedono a parte: cambiare la configurazione di kagent su `kagent-prova` (2.7a), pubblicare
+un'immagine e usare il token di GitHub (2.7f). Non copre nemmeno le domande aperte.
 
 ## Conseguenze
 
-- All'accettazione, una modifica datata all'ADR 0004 (vincolo 5).
+- L'ADR 0004 ha una modifica datata per il vincolo 5.
 - `kompany.kagent` aggiunge il client gRPC di sandbox, processi e file, con un fake nelle prove, e gli oggetti
   `SandboxTemplate` ed `EgressPolicy`. Il `Role` di `runs` si allarga a questi due tipi.
 - La configurazione aggiunge la lista delle origini interne, facoltativa, e i namespace di kagent, Substrate e Kompany,
@@ -348,3 +352,58 @@ Nessuna blocca il 2.7b–2.7e.
 - **Permessi per metodo nell'API di kagent:** proporli a monte toglierebbe al processo `mcp` poteri che non usa.
 - **Chi firma i pacchetti** e come si verifica: con il catalogo pubblico (domanda 1 dell'ADR 0011 di gllLab).
 - **Disinstallare un'estensione** e ritirare una versione dal catalogo.
+
+## Modifiche
+
+### 2026-12-19: i risultati del 2.7a
+
+Prove su `kagent-prova` (kagent 1.0.2), con il permesso di Sossio («Sì, procedi»). Alla fine kagent è tornato alla
+configurazione di prima e gli oggetti di prova sono stati cancellati.
+
+**Confermati:**
+
+- **In `insecure` il `bash` di un agente usa l'API di kagent come amministratore:** senza intestazione elenca agenti e
+  sessioni, crea una sandbox di un altro modello e ci avvia processi. Da quella sandbox la credenziale dell'estensione si
+  aggiunge alle sue richieste, se portano l'intestazione. L'ammissione di Kompany si salta tutta.
+- **In `trusted-proxy` la stessa strada è chiusa:** senza intestazione 401. Con un JWT inventato dall'agente il gateway lo
+  sostituisce con quello dell'attore: l'agente vede solo sé stesso e la sandbox è negata. Non cambiano nulla `x-user-id`,
+  `x-agent-name`, `x-forwarded-user`.
+- **Il JWT senza firma del core funziona;** kagent rifiuta solo quelli scaduti, senza `sub` o non JWT.
+- **In `trusted-proxy` l'agente, lo strumento MCP e `ResolveAgentIdentity` funzionano;** le revisioni di `pm` e `sosia`
+  non sono cambiate.
+- **`CreateSandbox` è idempotente** sullo stesso `request_id`; con dati diversi risponde `request_id was used for
+  different input`.
+- **Un'uscita `http` verso un servizio del cluster funziona** e il gateway aggiunge la credenziale solo se la richiesta
+  porta già l'intestazione: il ponte deve mandare un segnaposto.
+- **Un altro nome `https` per kagent non funziona** (503).
+- **Dalla sandbox il token del chiamante non si legge:** il guest è il processo 1, e la sua memoria è negata anche a `root`
+  nella sandbox; nessun altro processo contiene il token. Non è dimostrato che il token non arrivi al guest.
+
+**Nuovi:**
+
+- **kagent in `trusted-proxy` accetta anche un JWT con firma inventata o senza scadenza.** La sostituzione del gateway è
+  quindi l'unica difesa: chi arriva all'API per un'altra strada si presenta come vuole.
+- **Un altro nome `http` per kagent funziona:** un servizio `ExternalName` in un namespace di prova portava all'API di
+  kagent. Il controllo dell'ADR guarda il nome e il namespace, quindi non lo vede, e lo stesso vale per un servizio con
+  endpoint scritti a mano. Il rischio c'è solo se qualcuno può creare servizi in un namespace della lista.
+- **Nella sandbox di un'immagine qualunque i processi girano come `root`** in `/data/workspace`: il ponte deve scegliere
+  un utente non privilegiato, l'immagine non lo garantisce.
+
+**Da decidere prima del 2.7d**, che scrive le uscite: come si esclude un servizio che porta a kagent. Le strade viste sono
+tre: `runs` legge il `Service` e rifiuta `ExternalName` e i servizi senza selettore; una NetworkPolicy su kagent che non
+accetta il gateway se non verso il proprio indirizzo; proporre a monte la verifica della firma. Non blocca il 2.7b e il 2.7c.
+
+### 2026-12-19: un servizio che porta a kagent
+
+Decisione di Sossio sul punto aperto dal 2.7a: «Runs legge il Service».
+
+- **`runs` legge il `Service` di ogni origine interna** prima di scrivere l'`EgressPolicy`, a ogni dispiegamento.
+  Rifiuta un `ExternalName` e un servizio senza selettore, i due modi visti di portare un nome altrove. Il codice è
+  `origin_not_allowed`, come per un'origine fuori dalla lista.
+- **Il permesso è solo `get` sui `services`,** e solo nei namespace della lista: un `Role` per namespace, scritto da chi
+  installa insieme alla lista.
+- **Limite:** un servizio cambiato dopo il controllo si vede al dispiegamento successivo. Il processo `mcp`, che non ha
+  permessi su Kubernetes (vincolo 5 dell'ADR 0004), non lo ricontrolla a ogni chiamata. In quella finestra un'estensione
+  potrebbe arrivare a kagent con un'identità inventata: chiudere davvero la strada spetta a chi può creare servizi nei
+  namespace della lista.
+- Il resto del 2.7d non cambia.
