@@ -1,0 +1,9 @@
+# On top of compose.test.yml: the development server, on the sources of the host.
+services:
+  web:
+    ports:
+      - "127.0.0.1:5174:5174"
+    volumes:
+      - ./src:/repo/web/kompany/src:ro
+      - ../src:/repo/web/src:ro
+    command: ["npm", "run", "kompany:dev", "--", "--host", "0.0.0.0"]

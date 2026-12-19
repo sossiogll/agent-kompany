@@ -14,7 +14,7 @@ import {
 import Button from "../ui/Button";
 import Chip from "../ui/Chip";
 import { cx } from "../ui/cx";
-import MarkdownText from "./MarkdownText";
+import MarkdownText from "../ui/MarkdownText";
 import PhaseChip from "./PhaseChip";
 
 const SCADENZA = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

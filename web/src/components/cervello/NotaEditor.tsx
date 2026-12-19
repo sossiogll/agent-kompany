@@ -8,7 +8,7 @@ import {
 	type TipoNota
 } from "../../api";
 import Button from "../../ui/Button";
-import MarkdownField from "../MarkdownField";
+import MarkdownField from "../../ui/MarkdownField";
 import { messageOf } from "./shared";
 
 /** Ciò che una persona scrive di una nota. */

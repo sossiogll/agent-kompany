@@ -2,7 +2,7 @@ import { useId } from "react";
 
 import type { Agent, Attesa, Task } from "../api";
 import { AtteseFields } from "./AtteseBox";
-import MarkdownField from "./MarkdownField";
+import MarkdownField from "../ui/MarkdownField";
 
 // Come TITLE_MAX in app/lib/workflow.js.
 export const TITLE_MAX = 80;
