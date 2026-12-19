@@ -407,3 +407,20 @@ Decisione di Sossio sul punto aperto dal 2.7a: «Runs legge il Service».
   potrebbe arrivare a kagent con un'identità inventata: chiudere davvero la strada spetta a chi può creare servizi nei
   namespace della lista.
 - Il resto del 2.7d non cambia.
+
+### 2026-12-19: un modello per versione
+
+Decisione di Sossio, il 2026-12-19: «Confermo, un modello per versione».
+
+- **Cosa cambia.** Il testo di «Cosa scrive il core su kagent» dice che modello e policy sono «per organizzazione ed
+  estensione». Il nome di `SandboxTemplate` ed `EgressPolicy` comprende invece anche la **versione** dell'estensione:
+  `organizzazione/estensione/versione`.
+- **Perché.** La versione nuova si prepara accanto a quella in vigore: se kagent la rifiuta, l'altra continua a funzionare.
+  Con un nome per estensione, scrivere la versione nuova cambierebbe l'oggetto che la versione in vigore sta usando. Una
+  versione del catalogo è immutabile, quindi anche il contenuto di un nome non cambia.
+- **Il `Secret` non cambia:** resta uno per organizzazione ed estensione, senza la versione, così chi installa lo scrive
+  una volta sola e non a ogni aggiornamento.
+- **Pulizia.** I modelli e le policy dell'organizzazione che la versione non usa si cancellano **dopo** che è entrata in
+  vigore, modelli prima e policy poi, perché la versione precedente ne ha bisogno finché resta in vigore. Un errore nella
+  pulizia non cambia l'esito: si registra un avviso e li cancella il dispiegamento successivo. Se un'approvazione più
+  nuova ha già sostituito la versione, non si cancella nulla.

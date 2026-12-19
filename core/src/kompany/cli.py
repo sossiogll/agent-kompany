@@ -6,6 +6,7 @@ import signal
 import sys
 import threading
 from collections.abc import Mapping, Sequence
+from functools import partial
 
 import uvicorn
 from sqlalchemy import Engine
@@ -17,12 +18,13 @@ from kompany.config import (
     ConfigError,
     KagentSettings,
     McpSettings,
+    Settings,
     load_api_settings,
     load_kagent_settings,
     load_mcp_settings,
     load_settings,
 )
-from kompany.kagent import GrpcAgentIdentities, HttpKagent
+from kompany.kagent import GrpcAgentIdentities, HttpKagent, KagentError, require_closed
 from kompany.mcp import NoExecutor, TokenVerifier, create_mcp_app
 from kompany.runs import run
 from kompany.storage.engine import create_engine
@@ -65,7 +67,8 @@ def _apply_statutes(kagent_settings: KagentSettings, engine: Engine) -> None:
             kagent_settings.ca_file,
             KAGENT_REQUEST_TIMEOUT,
         ) as kagent:
-            run(engine, kagent, kagent_settings, stop)
+            door = partial(require_closed, kagent_settings.grpc_address, kagent_settings.grpc_timeout)
+            run(engine, kagent, kagent_settings, door, stop)
     finally:
         for number, handler in handlers.items():
             signal.signal(number, handler)
@@ -85,6 +88,15 @@ def _serve_tools(settings: McpSettings, engine: Engine) -> None:
             access_log=False,
             limit_concurrency=MCP_CONCURRENCY,
         )
+
+
+def _door(command: str, settings: Settings, kagent_settings: KagentSettings | None) -> tuple[str, float] | None:
+    """Where kagent is asked, before the process starts, whether its API is closed; None for a command that needs none."""
+    if command == "runs":
+        return kagent_settings.grpc_address, kagent_settings.grpc_timeout
+    if command == "mcp":
+        return settings.kagent_address, settings.kagent_timeout
+    return None
 
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
@@ -109,6 +121,16 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     except ConfigError as error:
         print(f"kompany: {error}", file=sys.stderr)
         return 2
+
+    door = _door(command, settings, kagent_settings)
+    if door is not None:
+        # Before the database is touched. Not proving it closed stops the process too: it is started again, and by then
+        # the installation may answer.
+        try:
+            require_closed(*door)
+        except KagentError as error:
+            print(f"kompany: {error.code}: {error}", file=sys.stderr)
+            return 1
 
     engine = create_engine(settings)
     try:

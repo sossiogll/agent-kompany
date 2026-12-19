@@ -1,6 +1,6 @@
 import re
 
-from kompany.kagent import AgentSpec, agent_name, render
+from kompany.kagent import AgentSpec, object_name, render
 
 
 def spec(free=(), approval=()) -> AgentSpec:
@@ -24,12 +24,12 @@ def render_of(agent: AgentSpec) -> dict:
 
 
 def test_the_name_has_the_shape_of_a_kagent_name():
-    assert re.fullmatch(r"ka-[0-9a-f]{20}", agent_name("org", "dev", "plan"))
+    assert re.fullmatch(r"ka-[0-9a-f]{20}", object_name("org", "dev", "plan"))
 
 
 def test_the_name_is_deterministic_and_depends_on_every_part():
-    assert agent_name("o", "a", "p") == agent_name("o", "a", "p")
-    assert len({agent_name("o", "a", "p"), agent_name("o", "a", "q"), agent_name("o", "b", "p"), agent_name("x", "a", "p")}) == 4
+    assert object_name("o", "a", "p") == object_name("o", "a", "p")
+    assert len({object_name("o", "a", "p"), object_name("o", "a", "q"), object_name("o", "b", "p"), object_name("x", "a", "p")}) == 4
 
 
 def test_the_object_carries_name_namespace_labels_and_annotations():

@@ -5,16 +5,14 @@ from datetime import timedelta
 
 import pytest
 from support import NOW, approve_next, minimal_with, rows
-from support_kagent import FakeKagent
+from support_kagent import AGENT, SETTINGS, FakeKagent, closed
 
-from kompany.config import KagentSettings
 from kompany.org import create_organization, deployments
 from kompany.runs import run
 from kompany.runs.worker import claim_organization, release_organization
 
 pytestmark = pytest.mark.db
 
-SETTINGS = KagentSettings("agents", "claude", "core-mcp", "https://k8s.example:6443", "/token", "/ca.crt", 60)
 FAST_SWEEP = 0.05
 STOP_CHECK = 0.02
 
@@ -37,7 +35,7 @@ class Running:
 
     def _run(self, engine, kagent, clock, sweep_interval) -> None:
         try:
-            run(engine, kagent, SETTINGS, self.stop, clock, sweep_interval, STOP_CHECK)
+            run(engine, kagent, SETTINGS, closed, self.stop, clock, sweep_interval, STOP_CHECK)
         except BaseException as error:
             self.errors.append(error)
 
@@ -166,7 +164,7 @@ def test_the_loop_works_through_every_pending_deployment(engine, catalog, owner)
     kagent = FakeKagent()
     with Running(engine, kagent, sweep_interval=60):
         wait_for(lambda: set(states(engine).values()) == {"in_force"})
-    assert len(kagent.objects) == 5
+    assert len(kagent.names(AGENT)) == 5
     assert rows(engine, "SELECT count(*) FROM kompany.agent_revision") == [(5,)]
 
 

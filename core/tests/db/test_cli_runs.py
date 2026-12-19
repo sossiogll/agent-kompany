@@ -4,10 +4,19 @@ import pytest
 from sqlalchemy import text
 
 from kompany.cli import KAGENT_REQUEST_TIMEOUT, main
+from kompany.kagent import KagentError, KagentErrorCode
 
 pytestmark = pytest.mark.db
 
 KAGENT_VARIABLES = {
+    "KOMPANY_SUBSTRATE_NAMESPACE": "substrate",
+    "KOMPANY_NAMESPACE": "kompany",
+    "KOMPANY_EXTENSION_MAX_TIMEOUT": "30",
+    "KOMPANY_EXTENSION_MAX_RESPONSE_BYTES": "1048576",
+    "KOMPANY_KAGENT_GRPC_ADDRESS": "kagent.example:8083",
+    "KOMPANY_KAGENT_GRPC_TIMEOUT": "7",
+    "KOMPANY_KAGENT_WORKER_POOL": "pool",
+    "KOMPANY_KAGENT_SNAPSHOT_LOCATION": "s3://snapshots/kompany",
     "KOMPANY_KAGENT_NAMESPACE": "agents",
     "KOMPANY_KAGENT_HARNESS": "claude",
     "KOMPANY_KAGENT_MCP_SERVER": "core-mcp",
@@ -20,6 +29,9 @@ KAGENT_VARIABLES = {
 
 def environ(database_url, **changes):
     return {"KOMPANY_DATABASE_URL": database_url, **KAGENT_VARIABLES} | changes
+
+
+worker_door: list[tuple] = []
 
 
 class Closed:
@@ -44,8 +56,11 @@ def worker(monkeypatch):
     """Stands in for the loop, which would not return, and records what it was given."""
     Closed.built = []
     calls = []
+    asked = worker_door
+    asked.clear()
     monkeypatch.setattr("kompany.cli.HttpKagent", Closed)
     monkeypatch.setattr("kompany.cli.run", lambda *arguments: calls.append(arguments))
+    monkeypatch.setattr("kompany.cli.require_closed", lambda *arguments: asked.append(arguments))
     return calls
 
 
@@ -65,8 +80,10 @@ def test_runs_migrates_and_starts_the_loop_with_the_kagent_of_the_settings(empty
     assert main(["runs"], environ(database_url)) == 0
     with empty_engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0010"
-    ((engine, kagent, settings, stop),) = worker
+    ((engine, kagent, settings, door, stop),) = worker
     assert (settings.namespace, settings.ready_timeout) == ("agents", 120)
+    door()
+    assert worker_door == [("kagent.example:8083", 7), ("kagent.example:8083", 7)]
     (built,) = Closed.built
     assert kagent is built and built.closed
     assert built.arguments == (
@@ -85,7 +102,7 @@ def test_a_signal_asks_the_loop_to_stop_and_the_handlers_come_back(database_url,
 
     monkeypatch.setattr("kompany.cli.run", signalled)
     assert main(["runs"], environ(database_url)) == 0
-    ((_, _, _, stop),) = worker
+    ((_, _, _, _, stop),) = worker
     assert stop.is_set()
     assert signal.getsignal(number) is before
 
@@ -99,3 +116,18 @@ def test_the_connection_pool_and_kagent_are_released_when_the_loop_fails(databas
         main(["runs"], environ(database_url))
     assert Closed.built[0].closed
     assert signal.getsignal(signal.SIGTERM) is not None
+
+
+@pytest.mark.parametrize("code", [KagentErrorCode.OPEN, KagentErrorCode.UNREACHABLE])
+def test_runs_does_not_start_when_kagent_is_not_proved_closed_and_the_database_is_untouched(
+    empty_engine, database_url, worker, monkeypatch, capsys, code
+):
+    def failing(*arguments):
+        raise KagentError(code, "kagent answered ABORTED")
+
+    monkeypatch.setattr("kompany.cli.require_closed", failing)
+    assert main(["runs"], environ(database_url)) == 1
+    assert capsys.readouterr().err == f"kompany: {code}: kagent answered ABORTED\n"
+    assert worker == [] and Closed.built == []
+    with empty_engine.connect() as connection:
+        assert connection.execute(text("SELECT to_regnamespace('kompany')")).scalar_one() is None

@@ -182,6 +182,7 @@ def test_a_bad_before_is_an_invalid_request(client, session, org):
         ("GET", "/statute/deployment", None),
         ("GET", "/statute/versions/1/deployment", None),
         ("POST", "/statute/versions/1/deployment/retry", None),
+        ("POST", "/statute/reapply", {"base_version": 1, "reason": "r"}),
     ],
 )
 def test_an_unknown_organization_is_not_found_by_every_route(client, session, method, tail, body):
@@ -209,6 +210,7 @@ ROUTES = [
     ("GET", statute_url(UNKNOWN, "/deployment"), None),
     ("GET", statute_url(UNKNOWN, "/versions/1/deployment"), None),
     ("POST", statute_url(UNKNOWN, "/versions/1/deployment/retry"), None),
+    ("POST", statute_url(UNKNOWN, "/reapply"), {"base_version": 1, "reason": "r"}),
 ]
 
 
@@ -226,7 +228,7 @@ def test_every_route_of_the_organizations_asks_for_the_owner():
             yield from dependencies(sub)
 
     routes = [route for route in router.routes if route.path.startswith(ORGANIZATIONS)]
-    assert len(routes) == 11
+    assert len(routes) == 12
     assert all(owner_dependency in set(dependencies(route.dependant)) for route in routes)
 
 
@@ -610,3 +612,68 @@ def test_a_deployment_that_does_not_exist_is_not_found(client, session, org):
         client.post(deployment_url(org, "x", "/retry"), headers=session),
     ):
         assert response.status_code == 422
+
+
+def reapply_url(org: str) -> str:
+    return statute_url(org, "/reapply")
+
+
+def test_a_statute_in_force_is_applied_again_as_a_new_version_with_the_reason_given(client, session, org, engine, adr_example):
+    save(client, session, org, adr_example, None)
+    put_in_force(engine, org, 1)
+    response = client.post(reapply_url(org), json={"base_version": 1, "reason": "kagent was updated"}, headers=session)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["version"], body["reason"]) == (2, "kagent was updated")
+    assert body["document"] == client.get(statute_url(org, "/versions/1"), headers=session).json()["document"]
+    assert body == client.get(statute_url(org), headers=session).json()
+    shown = client.get(statute_url(org, "/deployment"), headers=session).json()
+    assert (shown["latest"]["version"], shown["latest"]["state"], shown["in_force"]["version"]) == (2, "pending", 1)
+
+
+@pytest.mark.parametrize("moves", ["pending", "applying", "rejected"])
+def test_a_version_that_is_not_in_force_answers_409_and_says_its_state(client, session, org, engine, moves):
+    save(client, session, org, minimal_with(), None)
+    if moves == "applying":
+        assert move(engine, deployments.start, org, 1, NOW)
+    if moves == "rejected":
+        reject(engine, org, 1)
+    before = events(engine)
+    refused = client.post(reapply_url(org), json={"base_version": 1, "reason": "r"}, headers=session)
+    assert (refused.status_code, error(refused)["code"]) == (409, "not_in_force")
+    assert moves in error(refused)["message"]
+    assert events(engine) == before
+
+
+def test_an_old_base_version_is_stale(client, session, org, engine):
+    save(client, session, org, minimal_with(), None)
+    put_in_force(engine, org, 1)
+    save(client, session, org, rich(), 1)
+    refused = client.post(reapply_url(org), json={"base_version": 1, "reason": "r"}, headers=session)
+    assert (refused.status_code, error(refused)["code"]) == (409, "stale_proposal")
+
+
+def test_an_organization_without_a_statute_has_nothing_to_apply_again(client, session, org):
+    refused = client.post(reapply_url(org), json={"base_version": 1, "reason": "r"}, headers=session)
+    assert (refused.status_code, error(refused)["code"]) == (404, "no_statute")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"reason": "r"},
+        {"base_version": 1},
+        {"base_version": 0, "reason": "r"},
+        {"base_version": None, "reason": "r"},
+        {"base_version": "1", "reason": "r"},
+        {"base_version": 1, "reason": "x" * 1001},
+        {"base_version": 1, "reason": "a\u0000b"},
+        {"base_version": 1, "reason": "r", "document": {}},
+    ],
+)
+def test_the_body_is_strict(client, session, org, engine, body):
+    save(client, session, org, minimal_with(), None)
+    put_in_force(engine, org, 1)
+    refused = client.post(reapply_url(org), json=body, headers=session)
+    assert (refused.status_code, error(refused)["code"]) == (422, "invalid_request")
+    assert rows(engine, "SELECT count(*) FROM kompany.policy_approval") == [(1,)]
