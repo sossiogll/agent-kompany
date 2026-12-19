@@ -1,5 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from "react-router";
 
+import DeploymentPage from "./deployment/DeploymentPage";
 import CatalogPage from "./extensions/CatalogPage";
 import ExtensionPage from "./extensions/ExtensionPage";
 import RegisterExtensionPage from "./extensions/RegisterExtensionPage";
@@ -61,6 +62,7 @@ export default function App() {
 						<Route path={ROUTES.account} element={<AccountPage />} />
 						<Route path={ROUTES.organization} element={<OrganizationLayout />}>
 							<Route index element={<OrganizationPage />} />
+							<Route path={ROUTES.deployment} element={<DeploymentPage />} />
 							<Route path={ROUTES.statute} element={<StatuteLayout />}>
 								{STATUTE_PARTS}
 							</Route>

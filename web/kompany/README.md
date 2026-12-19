@@ -26,7 +26,7 @@ TLS (Chrome and Firefox do, Safari does not).
 | Folder | What it holds |
 | --- | --- |
 | `src/contract` | the types generated from `core/openapi.json`, the client, failures and their texts |
-| `src/session`, `src/organizations`, `src/extensions`, `src/statute` | one area of the API each: its queries in one file, and its pages |
+| `src/session`, `src/organizations`, `src/extensions`, `src/statute`, `src/deployment` | one area of the API each: its queries in one file, and its pages |
 | `src/shell` | the frame of the pages |
 | `src/ui` | components that know nothing of the API's areas |
 | `src/routes.ts` | every address |
