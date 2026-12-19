@@ -1,4 +1,4 @@
-import { Building2, ChevronDown, LogOut, UserRound } from "lucide-react";
+import { Building2, ChevronDown, LogOut, Puzzle, UserRound } from "lucide-react";
 import { Link, NavLink, useMatch } from "react-router";
 
 import Avatar from "@shared/ui/Avatar";
@@ -98,6 +98,10 @@ export default function Sidebar({ account, open }: Props) {
 				<NavLink to={ROUTES.organizations}>
 					<Building2 size={15} />
 					Organizzazioni
+				</NavLink>
+				<NavLink to={ROUTES.extensions}>
+					<Puzzle size={15} />
+					Estensioni
 				</NavLink>
 			</nav>
 			<AccountBox account={account} />

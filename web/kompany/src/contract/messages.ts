@@ -17,6 +17,7 @@ const MESSAGES: Record<string, string> = {
 	invalid_password: "La password è troppo lunga.",
 	invalid_email: "L'email non è valida.",
 	invalid_name: "Il nome non può essere vuoto.",
+	version_conflict: "Questa versione è già registrata con un contenuto diverso: cambia il numero di versione.",
 	unknown_organization: "Questa organizzazione non esiste."
 };
 
