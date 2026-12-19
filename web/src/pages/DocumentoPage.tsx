@@ -20,8 +20,8 @@ import {
 } from "../api";
 import DocMeta from "../components/documenti/DocMeta";
 import { sizeError } from "../components/documenti/UploadForm";
-import MarkdownField from "../components/MarkdownField";
-import MarkdownText from "../components/MarkdownText";
+import MarkdownField from "../ui/MarkdownField";
+import MarkdownText from "../ui/MarkdownText";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import EmptyState from "../ui/EmptyState";

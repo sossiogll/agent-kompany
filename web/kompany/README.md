@@ -26,7 +26,7 @@ TLS (Chrome and Firefox do, Safari does not).
 | Folder | What it holds |
 | --- | --- |
 | `src/contract` | the types generated from `core/openapi.json`, the client, failures and their texts |
-| `src/session`, `src/organizations` | one area of the API each: its queries in one file, and its pages |
+| `src/session`, `src/organizations`, `src/extensions`, `src/statute` | one area of the API each: its queries in one file, and its pages |
 | `src/shell` | the frame of the pages |
 | `src/ui` | components that know nothing of the API's areas |
 | `src/routes.ts` | every address |
@@ -40,6 +40,10 @@ TLS (Chrome and Firefox do, Safari does not).
 
 - The core decides and the client shows: no rule of permission or validation is computed here. A refusal is shown with
   the text of its code (`messages.ts`), or with the core's own words when the code is new.
+- A statute is written in one draft (`statute/drafts.tsx`) that the tabs share and that lasts until it is saved, thrown
+  away, or the session ends. The same pages show an approved version, where nothing can be changed. A choice nobody has
+  made yet is null and is sent as it is: the core says what is missing and where. Something in use is taken away only
+  after its uses, so that nothing else in the document changes in silence.
 - A failure to reach the core is never shown as an empty list or as a session that ended.
 - Only `src/contract/client.ts` calls the network, and only `ui` and `styles` are taken from ai-company's client: a test
   (`tests/boundaries.test.ts`) fails otherwise.

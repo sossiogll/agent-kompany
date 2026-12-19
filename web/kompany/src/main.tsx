@@ -14,6 +14,9 @@ import "@shared/styles/shell.css";
 import "@shared/styles/pages.css";
 import "@shared/styles/form.css";
 import "@shared/styles/accesso.css";
+import "@shared/styles/markdown.css";
+import "@shared/styles/azienda.css";
+import "@shared/styles/organigramma.css";
 
 import App from "./App";
 import { createQueryClient } from "./contract/queries";
