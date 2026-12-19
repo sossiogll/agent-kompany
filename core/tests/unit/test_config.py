@@ -5,7 +5,7 @@ from kompany.config import (
     ExtensionSettings,
     KagentSettings,
     McpSettings,
-    internal_origin_namespace,
+    internal_origin_service,
     load_api_settings,
     load_extension_settings,
     load_kagent_settings,
@@ -105,7 +105,7 @@ def test_api_settings_repr_hides_the_database_url():
     assert "s3cret-pass" not in repr(load_api_settings(API_ENVIRON))
 
 
-KAGENT_ENVIRON = {
+KAGENT_ENVIRON = EXTENSION_ENVIRON | {
     "KOMPANY_KAGENT_NAMESPACE": "kompany-agents",
     "KOMPANY_KAGENT_HARNESS": "claude",
     "KOMPANY_KAGENT_MCP_SERVER": "kompany-core.mcp",
@@ -113,6 +113,10 @@ KAGENT_ENVIRON = {
     "KOMPANY_KUBERNETES_TOKEN_FILE": "/var/run/secrets/kubernetes.io/serviceaccount/token",
     "KOMPANY_KUBERNETES_CA_FILE": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
     "KOMPANY_KAGENT_READY_TIMEOUT": "120",
+    "KOMPANY_KAGENT_GRPC_ADDRESS": "kagent-controller.kagent:8083",
+    "KOMPANY_KAGENT_GRPC_TIMEOUT": "5",
+    "KOMPANY_KAGENT_WORKER_POOL": "kompany-pool",
+    "KOMPANY_KAGENT_SNAPSHOT_LOCATION": "s3://snapshots/kompany",
 }
 
 
@@ -126,6 +130,11 @@ def test_reads_kagent_settings():
         token_file="/var/run/secrets/kubernetes.io/serviceaccount/token",
         ca_file="/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
         ready_timeout=120,
+        grpc_address="kagent-controller.kagent:8083",
+        grpc_timeout=5,
+        worker_pool="kompany-pool",
+        snapshot_location="s3://snapshots/kompany",
+        extensions=load_extension_settings(KAGENT_ENVIRON),
     )
 
 
@@ -140,13 +149,65 @@ def test_kagent_settings_list_every_missing_variable_and_no_value():
 
 @pytest.mark.parametrize(
     "variable",
-    ["KOMPANY_KAGENT_NAMESPACE", "KOMPANY_KAGENT_HARNESS", "KOMPANY_KAGENT_MCP_SERVER"],
+    ["KOMPANY_KAGENT_NAMESPACE", "KOMPANY_KAGENT_HARNESS", "KOMPANY_KAGENT_MCP_SERVER", "KOMPANY_KAGENT_WORKER_POOL"],
 )
 @pytest.mark.parametrize("value", ["Upper", "under_score", "-leading", "trailing-", "with space", "a..b", "x" * 254])
 def test_kagent_names_must_be_kubernetes_names(variable, value):
     with pytest.raises(ConfigError, match=variable) as error:
         load_kagent_settings(KAGENT_ENVIRON | {variable: value})
     assert value not in str(error.value)
+
+
+@pytest.mark.parametrize("variable", sorted(set(KAGENT_ENVIRON) - {"KOMPANY_INTERNAL_ORIGINS"}))
+def test_kagent_settings_name_each_missing_variable_once_the_extensions_included(variable):
+    with pytest.raises(ConfigError) as error:
+        load_kagent_settings({name: value for name, value in KAGENT_ENVIRON.items() if name != variable})
+    assert str(error.value).count(variable) == 1
+    assert all(name not in str(error.value) for name in KAGENT_ENVIRON if name != variable)
+
+
+def test_kagent_settings_name_every_missing_variable_in_one_error_with_none_twice():
+    with pytest.raises(ConfigError) as error:
+        load_kagent_settings({})
+    assert str(error.value).count("KOMPANY_KAGENT_NAMESPACE") == 1
+    assert "KOMPANY_EXTENSION_MAX_TIMEOUT" in str(error.value) and "KOMPANY_KAGENT_SNAPSHOT_LOCATION" in str(error.value)
+
+
+@pytest.mark.parametrize("value", ["has space", "a\tb", "trailing ", " leading", "new\nline"])
+def test_the_snapshot_location_has_no_white_space_and_is_not_echoed(value):
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_SNAPSHOT_LOCATION") as error:
+        load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_KAGENT_SNAPSHOT_LOCATION": value})
+    assert value.strip() not in str(error.value)
+
+
+def test_the_snapshot_location_is_not_empty():
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_SNAPSHOT_LOCATION"):
+        load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_KAGENT_SNAPSHOT_LOCATION": ""})
+
+
+@pytest.mark.parametrize("value", ["8083", ":8083", "secret:", "secret:abc", "secret:0", "secret:65536"])
+def test_the_grpc_address_of_the_runs_is_host_and_port(value):
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_GRPC_ADDRESS") as error:
+        load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_KAGENT_GRPC_ADDRESS": value})
+    assert "secret" not in str(error.value)
+
+
+@pytest.mark.parametrize("value", ["0", "31", "-1", "1.5", "ten", " 5", "٣"])
+def test_the_grpc_timeout_of_the_runs_is_between_one_and_30_seconds(value):
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_GRPC_TIMEOUT"):
+        load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_KAGENT_GRPC_TIMEOUT": value})
+
+
+@pytest.mark.parametrize("variable", ["KOMPANY_EXTENSION_MAX_TIMEOUT", "KOMPANY_NAMESPACE"])
+def test_a_malformed_extension_variable_stops_the_runs_too(variable):
+    with pytest.raises(ConfigError, match=variable):
+        load_kagent_settings(KAGENT_ENVIRON | {variable: "Upper-0"})
+
+
+def test_the_runs_read_the_internal_origins_of_the_extensions():
+    origin = "http://radarr.arr.svc.cluster.local:7878"
+    settings = load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_INTERNAL_ORIGINS": origin})
+    assert settings.extensions.internal_origins == {origin}
 
 
 def test_the_namespace_is_a_label_and_the_others_may_be_subdomains():
@@ -262,7 +323,7 @@ def test_mcp_settings_check_the_database_url_and_hide_it():
     assert "s3cret-pass" not in repr(load_mcp_settings(MCP_ENVIRON))
 
 
-def test_the_api_and_the_runs_do_not_read_the_mcp_variables():
+def test_the_api_and_the_runs_do_not_read_the_listen_and_identity_variables_of_the_mcp():
     assert load_api_settings(API_ENVIRON).listen_port == 8080
     assert load_kagent_settings(KAGENT_ENVIRON).namespace == "kompany-agents"
     assert load_settings({"KOMPANY_DATABASE_URL": URL}).database_url == URL
@@ -362,17 +423,16 @@ def test_the_ceilings_are_read_as_numbers():
     assert (settings.max_timeout_seconds, settings.max_response_bytes) == (45, 2048)
 
 
-def test_the_mcp_and_the_runs_do_not_read_the_extension_variables():
-    assert load_kagent_settings(KAGENT_ENVIRON).namespace == "kompany-agents"
+def test_the_mcp_does_not_read_the_extension_variables():
     assert load_mcp_settings(MCP_ENVIRON).kagent_namespace == "kompany-agents"
 
 
 @pytest.mark.parametrize(
-    ("origin", "namespace"),
+    ("origin", "service"),
     [
-        ("http://radarr.arr.svc.cluster.local:7878", "arr"),
-        ("https://a.b.svc.cluster.local:1", "b"),
-        ("http://a.b.svc.cluster.local:65535", "b"),
+        ("http://radarr.arr.svc.cluster.local:7878", ("arr", "radarr")),
+        ("https://a.b.svc.cluster.local:1", ("b", "a")),
+        ("http://a.b.svc.cluster.local:65535", ("b", "a")),
         ("http://a.b.svc.cluster.local:65536", None),
         ("http://a.b.svc.cluster.local:0", None),
         ("http://a.b.svc.cluster.local:01", None),
@@ -385,5 +445,5 @@ def test_the_mcp_and_the_runs_do_not_read_the_extension_variables():
         ("", None),
     ],
 )
-def test_the_namespace_of_an_internal_origin(origin, namespace):
-    assert internal_origin_namespace(origin) == namespace
+def test_the_service_of_an_internal_origin(origin, service):
+    assert internal_origin_service(origin) == service

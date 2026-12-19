@@ -1,4 +1,4 @@
-"""The only code that talks to Kubernetes: the `Agent` objects of one namespace, over its REST API."""
+"""The only code that talks to Kubernetes: the objects of kagent in one namespace and the services of the cluster, over its REST API."""
 import json
 import ssl
 from collections.abc import Generator, Iterator, Mapping
@@ -8,37 +8,42 @@ from typing import Any, Protocol, Self
 
 import httpx
 
-from kompany.kagent.agents import AgentState, Listing
 from kompany.kagent.errors import KagentError, KagentErrorCode
+from kompany.kagent.objects import PLURALS, Listing, ObjectKind, ObjectState, ServiceState
 
 GROUP_PATH = "/apis/api.kagent.dev/v1alpha3"
+CORE_PATH = "/api/v1"
 FIELD_MANAGER = "kompany"
 APPLY_CONTENT_TYPE = "application/apply-patch+yaml"
 TOO_MANY_REQUESTS = 429
 SERVER_ERROR = 500
 GONE = 410
+NOT_FOUND = 404
 # The server ends a watch at its `timeoutSeconds`; the client waits a little longer before it calls the stream dead.
 WATCH_TIMEOUT_MARGIN = 10
 
 
 class Kagent(Protocol):
-    def apply(self, obj: dict[str, Any]) -> AgentState:
-        """Create or update the Agent `obj` describes, and say what the server holds now: its `generation` is the one
-        to wait for. Applying the same object again changes nothing."""
+    def apply(self, obj: dict[str, Any]) -> ObjectState:
+        """Create or update the object `obj` describes, of the kind it names, and say what the server holds now: its
+        `generation` is the one to wait for. Applying the same object again changes nothing."""
 
-    def delete(self, name: str) -> None:
-        """Remove an Agent; one that is already absent is fine."""
+    def delete(self, kind: ObjectKind, name: str) -> None:
+        """Remove an object; one that is already absent is fine."""
 
-    def agents(self, selector: Mapping[str, str]) -> Listing:
-        """The Agents whose labels hold every pair of `selector`."""
+    def listing(self, kind: ObjectKind, selector: Mapping[str, str]) -> Listing:
+        """The objects of a kind whose labels hold every pair of `selector`."""
 
     def watch(
-        self, selector: Mapping[str, str], resource_version: str, timeout_seconds: int
-    ) -> Generator[AgentState]:
-        """The changes to those Agents after `resource_version`, until `timeout_seconds` pass, which is a normal end.
+        self, kind: ObjectKind, selector: Mapping[str, str], resource_version: str, timeout_seconds: int
+    ) -> Generator[ObjectState]:
+        """The changes to those objects after `resource_version`, until `timeout_seconds` pass, which is a normal end.
 
         Closing the generator closes the stream. A version kagent no longer holds raises `kagent_expired`.
         """
+
+    def service(self, namespace: str, name: str) -> ServiceState | None:
+        """The `Service` of a namespace, or None when there is none."""
 
 
 class HttpKagent:
@@ -51,7 +56,7 @@ class HttpKagent:
     def __init__(self, api_url: str, namespace: str, token_file: str, ca_file: str, timeout: float) -> None:
         self._token_file = Path(token_file)
         self._timeout = timeout
-        self._agents_path = f"{GROUP_PATH}/namespaces/{namespace}/agents"
+        self._namespace = namespace
         self._client = httpx.Client(base_url=api_url, verify=ssl.create_default_context(cafile=ca_file), timeout=httpx.Timeout(timeout))
 
     def __enter__(self) -> Self:
@@ -63,10 +68,10 @@ class HttpKagent:
     def close(self) -> None:
         self._client.close()
 
-    def apply(self, obj: dict[str, Any]) -> AgentState:
+    def apply(self, obj: dict[str, Any]) -> ObjectState:
         response = self._send(
             "PATCH",
-            f"{self._agents_path}/{obj['metadata']['name']}",
+            f"{self._path(ObjectKind(obj['kind']))}/{obj['metadata']['name']}",
             params={"fieldManager": FIELD_MANAGER, "force": "true"},
             content=json.dumps(obj).encode(),
             # JSON is YAML, which is what server-side apply reads.
@@ -74,18 +79,18 @@ class HttpKagent:
         )
         return _state(response.json())
 
-    def delete(self, name: str) -> None:
-        self._send("DELETE", f"{self._agents_path}/{name}", accepted=(404,))
+    def delete(self, kind: ObjectKind, name: str) -> None:
+        self._send("DELETE", f"{self._path(kind)}/{name}", accepted=(NOT_FOUND,))
 
-    def agents(self, selector: Mapping[str, str]) -> Listing:
-        body = self._send("GET", self._agents_path, params={"labelSelector": _label_selector(selector)}).json()
+    def listing(self, kind: ObjectKind, selector: Mapping[str, str]) -> Listing:
+        body = self._send("GET", self._path(kind), params={"labelSelector": _label_selector(selector)}).json()
         return Listing(
             states=tuple(_state(item) for item in body["items"]), resource_version=body["metadata"]["resourceVersion"]
         )
 
     def watch(
-        self, selector: Mapping[str, str], resource_version: str, timeout_seconds: int
-    ) -> Generator[AgentState]:
+        self, kind: ObjectKind, selector: Mapping[str, str], resource_version: str, timeout_seconds: int
+    ) -> Generator[ObjectState]:
         params = {
             "watch": "true",
             "labelSelector": _label_selector(selector),
@@ -96,7 +101,7 @@ class HttpKagent:
         timeout = httpx.Timeout(self._timeout, read=timeout_seconds + WATCH_TIMEOUT_MARGIN)
         with _transport_errors():
             with self._client.stream(
-                "GET", self._agents_path, params=params, headers=self._headers(), timeout=timeout
+                "GET", self._path(kind), params=params, headers=self._headers(), timeout=timeout
             ) as response:
                 if not response.is_success:
                     response.read()
@@ -105,6 +110,13 @@ class HttpKagent:
                     state = _event_state(line) if line else None
                     if state is not None:
                         yield state
+
+    def service(self, namespace: str, name: str) -> ServiceState | None:
+        response = self._send("GET", f"{CORE_PATH}/namespaces/{namespace}/services/{name}", accepted=(NOT_FOUND,))
+        return None if response.status_code == NOT_FOUND else _service_state(response.json())
+
+    def _path(self, kind: ObjectKind) -> str:
+        return f"{GROUP_PATH}/namespaces/{self._namespace}/{PLURALS[kind]}"
 
     def _headers(self, content_type: str | None = None) -> dict[str, str]:
         headers = {"Authorization": f"Bearer {self._token_file.read_text().strip()}", "Accept": "application/json"}
@@ -165,8 +177,8 @@ def _status_fields(body: Any) -> tuple[str, str]:
     return tuple(value if isinstance(value, str) else "" for value in (body.get("reason"), body.get("message")))
 
 
-def _event_state(line: str) -> AgentState | None:
-    """The state a watch event carries; a deletion says nothing about an Agent that is still wanted."""
+def _event_state(line: str) -> ObjectState | None:
+    """The state a watch event carries; a deletion says nothing about an object that is still wanted."""
     try:
         event = json.loads(line)
         kind, obj = event["type"], event["object"]
@@ -184,9 +196,9 @@ def _watch_failure(status: Any) -> KagentError:
     return KagentError(KagentErrorCode.EXPIRED if code == GONE else KagentErrorCode.REFUSED, message, code)
 
 
-def _state(item: Mapping[str, Any]) -> AgentState:
+def _state(item: Mapping[str, Any]) -> ObjectState:
     status = item.get("status") or {}
-    return AgentState(
+    return ObjectState(
         name=item["metadata"]["name"],
         generation=item["metadata"].get("generation"),
         observed_generation=status.get("observedGeneration"),
@@ -197,3 +209,11 @@ def _state(item: Mapping[str, Any]) -> AgentState:
         ),
         warnings=tuple(status.get("warnings") or []),
     )
+
+
+def _service_state(item: Mapping[str, Any]) -> ServiceState:
+    """The type and the selector of a Service; a Service that says no type is not read, because the API always does."""
+    spec = item.get("spec")
+    if not isinstance(spec, dict) or not isinstance(spec.get("type"), str):
+        raise KagentError(KagentErrorCode.UNREACHABLE, "kagent sent a service that cannot be read")
+    return ServiceState(type=spec["type"], has_selector=bool(spec.get("selector")))

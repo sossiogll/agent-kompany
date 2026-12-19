@@ -37,8 +37,8 @@ func startProcess(ctx context.Context, r *request) (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &process{dir: dir, stderr: &tailBuffer{}}
 	cmd := exec.CommandContext(ctx, r.Command[0], r.Command[1:]...)
+	p := &process{cmd: cmd, dir: dir, stderr: &tailBuffer{}}
 	cmd.Dir = dir
 	cmd.Stderr = p.stderr
 	cmd.WaitDelay = killGracePeriod
@@ -58,7 +58,6 @@ func startProcess(ctx context.Context, r *request) (*process, error) {
 	for k, v := range r.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	p.cmd = cmd
 	return p, nil
 }
 

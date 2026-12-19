@@ -19,7 +19,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Select, and_, insert, select, text
 
 from kompany import ledger
-from kompany.org.deployments import open_deployment
+from kompany.org.deployments import IN_FORCE, deployment, open_deployment
 from kompany.org.document import parse_document
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
 from kompany.org.organization import lock_organization, require_aware, require_organization
@@ -130,6 +130,34 @@ def save_statute(
         raise StatuteError(ErrorCode.STALE_PROPOSAL, "the statute in force is not the version this save starts from")
     proposal = propose(connection, organization_id, document, saved_by, reason, now)
     return approve(connection, organization_id, proposal.number, saved_by, now)
+
+
+def reapply_statute(
+    connection: Connection,
+    organization_id: UUID,
+    base_version: int,
+    requested_by: UUID,
+    reason: str,
+    now: datetime,
+) -> Approval:
+    """Save the statute again, unchanged, as the next version: what makes kagent prepare it afresh.
+
+    Only the latest version can be applied again, and only once it is in force: a version still on its way, or one
+    kagent refused, already has its own way (waiting, or the retry). It is a save and not a move of the deployment, so
+    the version before stays in force until the new one is ready and the recorded revisions stay as they were.
+    """
+    require_aware(now)
+    lock_organization(connection, organization_id)
+    latest = version_in_force(connection, organization_id)
+    if latest is None:
+        raise StatuteError(ErrorCode.NO_STATUTE, "the organization has no statute to apply again")
+    if latest != base_version:
+        raise StatuteError(ErrorCode.STALE_PROPOSAL, "the latest approved version is not the one to apply again")
+    state = deployment(connection, organization_id, latest).state
+    if state != IN_FORCE:
+        raise StatuteError(ErrorCode.NOT_IN_FORCE, f"version {latest} is {state}, only a version in force is applied again")
+    document = approved_version(connection, organization_id, latest).document
+    return save_statute(connection, organization_id, document, base_version, requested_by, reason, now)
 
 
 def statute_in_force(connection: Connection, organization_id: UUID) -> Approval:

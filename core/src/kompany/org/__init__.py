@@ -4,6 +4,7 @@ from kompany.org.approvals import (
     approve,
     approved_version,
     approved_versions,
+    reapply_statute,
     save_statute,
     statute_in_force,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "preview",
     "propose",
     "read_statute",
+    "reapply_statute",
     "recorded_revisions",
     "save_statute",
     "statute_error",

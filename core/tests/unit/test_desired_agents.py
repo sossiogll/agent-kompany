@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from kompany.kagent import agent_name
+from kompany.kagent import object_name
 from kompany.runs import desired_agents, selector
 
 ORG = UUID("11111111-2222-3333-4444-555555555555")
@@ -15,7 +15,7 @@ def test_the_adr_example_gives_one_agent_per_phase(adr_example):
     assert len(specs) == 2
     phases = by_phase(specs)
     analysis, delivery = phases["analysis"], phases["delivery"]
-    assert analysis.name == agent_name(str(ORG), "dev", "analysis")
+    assert analysis.name == object_name(str(ORG), "dev", "analysis")
     assert analysis.free_tools == ("github__count_open_issues", "github__get_issue")
     assert analysis.approval_tools == ()
     assert delivery.free_tools == ("github__get_issue",)

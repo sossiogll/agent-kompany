@@ -54,6 +54,50 @@ once it is in force. A rejection (kagent refused the agents) stays until the own
 `POST .../statute/versions/{version}/deployment/retry`, which puts the latest version back to `pending` from its first
 attempt and wakes the `runs` process; any other state answers 409 `not_rejected`.
 
+`kompany runs` applies the approved versions to kagent. Besides `KOMPANY_DATABASE_URL` it needs the variables of the
+extensions above (`KOMPANY_KAGENT_NAMESPACE` is the same one), and `KOMPANY_KAGENT_HARNESS`, `KOMPANY_KAGENT_MCP_SERVER`
+(Kubernetes names), `KOMPANY_KUBERNETES_API_URL` (`https://`), `KOMPANY_KUBERNETES_TOKEN_FILE`,
+`KOMPANY_KUBERNETES_CA_FILE`, `KOMPANY_KAGENT_READY_TIMEOUT` (whole seconds, 1 to 3600), `KOMPANY_KAGENT_GRPC_ADDRESS`
+(`host:port`) and `KOMPANY_KAGENT_GRPC_TIMEOUT` (whole seconds, 1 to 30), the same two `kompany mcp` reads,
+`KOMPANY_KAGENT_WORKER_POOL` (the Substrate pool the sandboxes run in, a Kubernetes name) and
+`KOMPANY_KAGENT_SNAPSHOT_LOCATION` (where their snapshots are kept: not empty, no white space). Every missing
+variable is named in one error.
+
+For every extension a statute pins, `runs` writes, besides the Agents, an `EgressPolicy` with the origins of the manifest
+and a `SandboxTemplate` with its image, its environment and the pool and snapshot place above. Both are named
+`ka-<digest>` of the organization, the extension and its **version**, so the version being applied is prepared beside the
+one in force, which keeps working if kagent refuses the new one; they are deleted, templates first, only after the new
+version is in force (a failure there is logged and the next deployment tries again). A template whose extension has no
+destinations gets no policy and refers to none: it has no way out, and kagent refuses an empty policy. A credential of
+the manifest becomes a reference to a key of the `Secret` named `ka-<digest>` of the organization and the extension, with
+the version left out so it is written once; the key is the name of the credential. **Whoever installs writes that
+`Secret`; the core never reads it, and has no permission on `Secret`s.** A version is in force when its Agents are
+ready and each template is `Ready` with `EgressPoliciesApplied`. kagent saying the policy is invalid
+(`InvalidEgressPolicy`, `EgressGrantConflict`) rejects it at once with `egress_refused`, naming the `Secret` and the keys
+to write; any other reason is waited for (kagent may see the template before the policy) and is `egress_refused` only at
+the deadline; a template not `Ready` at the deadline is `kagent_not_ready` with kagent's reason.
+
+Before anything is written, each origin is judged again with the list above (`origin_not_allowed`), and for an origin of
+the cluster its `Service` is read: one that does not exist, is an `ExternalName` or has no selector is refused with the
+same code, because such a name may lead to kagent itself.
+
+`kompany runs` and `kompany mcp` ask kagent, at start and before they touch the database, whether its API is closed: a call
+to `ListSandboxes` without any metadata must be refused with `UNAUTHENTICATED`. Any other answer is `kagent_open` and no
+answer is `kagent_unreachable`; either way the process prints `kompany: <code>: <message>` and exits with 1, so the
+installation (or the next restart) decides. `runs` asks again before every deployment: `kagent_open` rejects it, and
+`kagent_unreachable` postpones it like any other unreachable kagent.
+
+`POST /api/v1/organizations/{id}/statute/reapply` (owner only; body `{base_version, reason}`) saves the latest version
+again as it is, as the next version, with its own deployment: it is how the statute is made to be prepared afresh after
+kagent or its guest were updated, so call it once kagent has finished preparing the templates again. The latest version
+must be in force (409 `not_in_force`, with its state, otherwise: wait for a pending one, retry a rejected one) and
+`base_version` must be it (409 `stale_proposal`); two calls at once let one through.
+
+The Kubernetes permissions of `runs`: in the namespace of kagent, `create`, `patch`, `delete`, `list` and `watch` on
+`agents`, `sandboxtemplates` and `egresspolicies` (an object is written with a server-side apply, which needs `create` to
+make it and `patch` to change it; no single object is read, so no `get`); `get` on `services`, in the namespaces of
+`KOMPANY_INTERNAL_ORIGINS` only; no permission on `Secret`s.
+
 A tool is shown to the model as `<extension>__<tool>` (`github__get_issue`), at most 48 characters, because some providers
 refuse a dot and a harness prefixes the name; the catalog refuses a tool whose name would be longer, and an input schema
 that is not a valid JSON Schema (draft 2020-12) or refers to anything outside itself: the core never downloads a schema.

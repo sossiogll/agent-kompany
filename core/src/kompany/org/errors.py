@@ -20,6 +20,7 @@ class ErrorCode(StrEnum):
     NO_STATUTE = "no_statute"
     UNKNOWN_VERSION = "unknown_version"
     NOT_REJECTED = "not_rejected"
+    NOT_IN_FORCE = "not_in_force"
     SNAPSHOT_MISMATCH = "snapshot_mismatch"
 
 
