@@ -1,0 +1,86 @@
+# The client against a real core. The database is disposable, so its password is written here on purpose.
+name: kompany-web
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kompany
+      POSTGRES_PASSWORD: test-only
+      POSTGRES_DB: kompany
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kompany -d kompany"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ../../core
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KOMPANY_DATABASE_URL: postgresql+psycopg://kompany:test-only@postgres:5432/kompany
+      KOMPANY_API_LISTEN: 0.0.0.0:8000
+      KOMPANY_ALLOWED_HOSTS: api:8000
+      KOMPANY_KAGENT_NAMESPACE: kagent
+      KOMPANY_SUBSTRATE_NAMESPACE: substrate
+      KOMPANY_NAMESPACE: kompany
+      KOMPANY_EXTENSION_MAX_TIMEOUT: "300"
+      KOMPANY_EXTENSION_MAX_RESPONSE_BYTES: "1048576"
+    # The setup code is only printed: the end-to-end tests read it from here, as a person reads it from the terminal.
+    command: ["sh", "-c", "kompany api 2>&1 | tee /output/api.log"]
+    tmpfs:
+      - /tmp
+    volumes:
+      - output:/output
+    user: root
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build:
+      context: ../..
+      dockerfile: web/kompany/Dockerfile
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      KOMPANY_API_URL: http://api:8000
+    command: ["sh", "-c", "npm run kompany:build && npx vite preview kompany --host 0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5174/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # Types in step with the contract, type check, unit tests.
+  check:
+    build:
+      context: ../..
+      dockerfile: web/kompany/Dockerfile
+      target: web
+    command: ["npm", "run", "kompany:check"]
+
+  e2e:
+    build:
+      context: ../..
+      dockerfile: web/kompany/Dockerfile
+      target: e2e
+    depends_on:
+      web:
+        condition: service_healthy
+    # The session cookie is `Secure`: without TLS a browser keeps it only for localhost.
+    network_mode: service:web
+    volumes:
+      - output:/output:ro
+    command: ["npx", "playwright", "test", "--config", "kompany/playwright.config.ts"]
+
+volumes:
+  output:

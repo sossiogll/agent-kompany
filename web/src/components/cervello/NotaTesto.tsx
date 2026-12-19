@@ -3,7 +3,7 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 
 import { notaPage, type Nota } from "../../api";
-import MarkdownText from "../MarkdownText";
+import MarkdownText from "../../ui/MarkdownText";
 import { chiave } from "./shared";
 
 // Un nodo dell'albero del markdown (mdast), quanto basta per i collegamenti.

@@ -1,0 +1,182 @@
+/* What this client adds to the shared styles, on the same tokens. */
+
+.k-field {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.k-field-label {
+	font-weight: 600;
+}
+
+.k-notice {
+	margin: 0;
+	color: var(--mut-strong);
+	font-size: 11px;
+	overflow-wrap: anywhere;
+}
+
+/* Rows that lead to a page. */
+.k-rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.k-rows > li + li {
+	border-top: 1px solid var(--line);
+}
+
+.k-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 10px 6px;
+	border-radius: var(--r-sm);
+	color: var(--txt);
+	text-decoration: none;
+	transition: background-color var(--t);
+}
+
+.k-row:hover {
+	background: var(--bg);
+}
+
+.k-row-main {
+	display: flex;
+	flex: 1 1 220px;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.k-row-title {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+a.btn {
+	text-decoration: none;
+}
+
+.k-plain {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.k-tool {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 0;
+}
+
+.k-tool-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.k-json {
+	max-height: 320px;
+	margin: 6px 0 0;
+	padding: 10px;
+	overflow: auto;
+	border-radius: var(--r-sm);
+	background: var(--soft);
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+/* Forms: fields side by side that go to a new line when there is no room. */
+.k-inline,
+.k-line,
+.k-remove {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.k-inline > .field,
+.k-line > .field {
+	flex: 1 1 160px;
+	width: auto;
+	min-width: 0;
+}
+
+.k-inline > .field.k-short {
+	flex: 0 1 130px;
+}
+
+.k-line,
+.k-change {
+	padding: 10px 0;
+}
+
+.k-change {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.k-grow {
+	flex: 1 1 160px;
+}
+
+.k-start {
+	align-self: flex-start;
+}
+
+.k-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.k-back {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0;
+}
+
+.k-rule {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 10px 0 4px;
+}
+
+.k-scroll {
+	overflow-x: auto;
+}
+
+.k-table {
+	border-collapse: collapse;
+	font-size: 13px;
+}
+
+.k-table th,
+.k-table td {
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--line);
+	text-align: center;
+}
+
+.k-table th:first-child {
+	text-align: left;
+	font-weight: 400;
+}
+
+/* An approved version: the same pages without what changes them. */
+.k-read {
+	display: contents;
+}
+
+.k-read .k-edit {
+	display: none;
+}
