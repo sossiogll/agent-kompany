@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import Avatar from "@shared/ui/Avatar";
 
 import type { Agent, Goal } from "./document";
+import { planOf } from "./labels";
 
 interface Props {
 	agents: Agent[];
@@ -10,10 +11,12 @@ interface Props {
 	pathOf: (agent: string) => string;
 }
 
-/** An agent, the active goals it is in charge of, and below it the ones that answer to it. */
+/** An agent, the active goals it is in charge of and the others it works for, and below it who answers to it. */
 function Branch({ agent, ...props }: Props & { agent: Agent }) {
 	const reports = props.agents.filter(({ reports_to }) => reports_to === agent.id);
-	const inCharge = props.goals.filter(goal => goal.state === "active" && goal.responsible === agent.id);
+	const active = props.goals.filter(({ state }) => state === "active");
+	const inCharge = active.filter(({ responsible }) => responsible === agent.id);
+	const others = active.filter(goal => !inCharge.includes(goal) && (goal.for === "all" || goal.for.includes(agent.id)));
 	return (
 		<li>
 			<Link className="org-card" to={props.pathOf(agent.id)}>
@@ -31,8 +34,16 @@ function Branch({ agent, ...props }: Props & { agent: Agent }) {
 				{inCharge.map(goal => (
 					<span key={goal.id} className="org-ob">
 						<b>Responsabile di:</b> {goal.title}
+						{planOf(goal) ? <span className="org-ob-misura">{planOf(goal)}</span> : null}
 					</span>
 				))}
+				{others.length > 0 ? (
+					<span className="org-ob org-ob-altri">
+						{others.map(goal => (
+							<span key={goal.id}>{goal.title}</span>
+						))}
+					</span>
+				) : null}
 			</Link>
 			<Level {...props} of={reports} />
 		</li>

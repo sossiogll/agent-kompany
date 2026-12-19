@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -5,6 +6,7 @@ import Card from "@shared/ui/Card";
 import EmptyState from "@shared/ui/EmptyState";
 import Section from "@shared/ui/Section";
 
+import { LIMITS } from "../contract/limits";
 import LongText from "../ui/LongText";
 import RemoveButton from "../ui/RemoveButton";
 import Select from "../ui/Select";
@@ -25,6 +27,7 @@ export default function AgentPage() {
 	const set = (change: Partial<Agent>) =>
 		update(now => ({ ...now, agents: replaced(now.agents, { ...agent, ...change }) }));
 	const team = below(agents, agent.id);
+	const reports = agents.filter(({ reports_to }) => reports_to === agent.id);
 	const bosses = agents.filter(({ id }) => id !== agent.id && !team.has(id));
 
 	return (
@@ -46,6 +49,7 @@ export default function AgentPage() {
 					<LongText
 						label="Testo delle istruzioni"
 						rows={12}
+						maxLength={LIMITS.role}
 						readOnly={readOnly}
 						value={agent.role}
 						onChange={role => set({ role })}
@@ -73,6 +77,17 @@ export default function AgentPage() {
 						value={agent.reports_to}
 						onChange={reports_to => set({ reports_to })}
 					/>
+					{reports.length > 0 ? (
+						<p className="hint">
+							Decide per:{" "}
+							{reports.map(({ id, name }, n) => (
+								<Fragment key={id}>
+									{n > 0 ? ", " : null}
+									<Link to={paths.agent(id)}>{name}</Link>
+								</Fragment>
+							))}
+						</p>
+					) : null}
 				</Section>
 				<Section
 					title="Strumenti"

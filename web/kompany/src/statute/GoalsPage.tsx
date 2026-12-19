@@ -3,6 +3,7 @@ import { Target as TargetIcon } from "lucide-react";
 import Card from "@shared/ui/Card";
 import EmptyState from "@shared/ui/EmptyState";
 
+import { LIMITS } from "../contract/limits";
 import AddByName from "../ui/AddByName";
 import { idFrom, replaced, type Goal } from "./document";
 import { useOpenStatute } from "./drafts";
@@ -28,7 +29,7 @@ export default function GoalsPage() {
 
 	return (
 		<Card>
-			<p className="hint">Gli agenti leggono quelli attivi che li riguardano; gli altri restano qui.</p>
+			<p className="hint">Fino a {LIMITS.goals}. Gli agenti leggono quelli attivi che li riguardano; gli altri restano qui.</p>
 			{goals.length === 0 ? <EmptyState icon={TargetIcon} title="Nessun obiettivo" /> : null}
 			<ul className="obj-list">
 				{goals.map(goal => (

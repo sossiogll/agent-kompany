@@ -1,6 +1,7 @@
 import Card from "@shared/ui/Card";
 import Section from "@shared/ui/Section";
 
+import { LIMITS } from "../contract/limits";
 import Choice from "../ui/Choice";
 import LongText from "../ui/LongText";
 import NumberInput from "../ui/NumberInput";
@@ -19,6 +20,7 @@ export default function GeneralPage() {
 				<LongText
 					label="Testo della missione"
 					rows={6}
+					maxLength={LIMITS.mission}
 					readOnly={readOnly}
 					value={document.mission}
 					onChange={mission => update(now => ({ ...now, mission }))}
