@@ -392,3 +392,17 @@ configurazione di prima e gli oggetti di prova sono stati cancellati.
 **Da decidere prima del 2.7d**, che scrive le uscite: come si esclude un servizio che porta a kagent. Le strade viste sono
 tre: `runs` legge il `Service` e rifiuta `ExternalName` e i servizi senza selettore; una NetworkPolicy su kagent che non
 accetta il gateway se non verso il proprio indirizzo; proporre a monte la verifica della firma. Non blocca il 2.7b e il 2.7c.
+
+### 2026-12-19: un servizio che porta a kagent
+
+Decisione di Sossio sul punto aperto dal 2.7a: «Runs legge il Service».
+
+- **`runs` legge il `Service` di ogni origine interna** prima di scrivere l'`EgressPolicy`, a ogni dispiegamento.
+  Rifiuta un `ExternalName` e un servizio senza selettore, i due modi visti di portare un nome altrove. Il codice è
+  `origin_not_allowed`, come per un'origine fuori dalla lista.
+- **Il permesso è solo `get` sui `services`,** e solo nei namespace della lista: un `Role` per namespace, scritto da chi
+  installa insieme alla lista.
+- **Limite:** un servizio cambiato dopo il controllo si vede al dispiegamento successivo. Il processo `mcp`, che non ha
+  permessi su Kubernetes (vincolo 5 dell'ADR 0004), non lo ricontrolla a ogni chiamata. Resta la difesa del gateway: verso
+  un nome diverso da quello di kagent non mette mai un'identità.
+- Il resto del 2.7d non cambia.
