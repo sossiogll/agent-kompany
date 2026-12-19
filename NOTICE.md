@@ -49,3 +49,11 @@ permitted by section 7(b) and 7(c) of the GNU Affero General Public License vers
 
 `core/src/kompany/kagent/agent_identity.proto` comes from kagent v1.0.2 and is used under the Apache License 2.0
 ([LICENSE](https://github.com/kagent-dev/kagent/blob/v1.0.2/LICENSE)); `agent_identity_pb2.py` is generated from it.
+
+## The bridge (`bridge/`)
+
+`bridge/` is licensed under the GNU Lesser General Public License, version 3 or (at your option) any later version
+([`bridge/COPYING.LESSER`](bridge/COPYING.LESSER), which refers to [`bridge/COPYING`](bridge/COPYING)). It is **not**
+under the additional terms of the AGPL above. *Why:* the bridge is the part of the extension contract that an extension
+copies into its own image, and whoever writes an extension must be free to choose its license; the AGPL's terms would
+reach every extension that ships the bridge. Changes to the bridge itself stay under the LGPL.
