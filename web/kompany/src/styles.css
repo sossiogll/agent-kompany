@@ -59,3 +59,34 @@
 a.btn {
 	text-decoration: none;
 }
+
+.k-plain {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.k-tool {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 0;
+}
+
+.k-tool-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.k-json {
+	max-height: 320px;
+	margin: 6px 0 0;
+	padding: 10px;
+	overflow: auto;
+	border-radius: var(--r-sm);
+	background: var(--soft);
+	font-family: var(--mono);
+	font-size: 12px;
+}

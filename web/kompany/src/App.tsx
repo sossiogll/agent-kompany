@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes } from "react-router";
 
+import CatalogPage from "./extensions/CatalogPage";
+import ExtensionPage from "./extensions/ExtensionPage";
+import RegisterExtensionPage from "./extensions/RegisterExtensionPage";
 import HomePage from "./organizations/HomePage";
 import NewOrganizationPage from "./organizations/NewOrganizationPage";
 import OrganizationLayout from "./organizations/OrganizationLayout";
@@ -22,6 +25,9 @@ export default function App() {
 				<Route element={<Shell />}>
 					<Route path={ROUTES.organizations} element={<OrganizationsPage />} />
 					<Route path={ROUTES.newOrganization} element={<NewOrganizationPage />} />
+					<Route path={ROUTES.extensions} element={<CatalogPage />} />
+					<Route path={ROUTES.registerExtension} element={<RegisterExtensionPage />} />
+					<Route path={ROUTES.extension} element={<ExtensionPage />} />
 					<Route path={ROUTES.account} element={<AccountPage />} />
 					<Route path={ROUTES.organization} element={<OrganizationLayout />}>
 						<Route index element={<OrganizationPage />} />
