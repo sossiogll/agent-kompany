@@ -2,10 +2,13 @@
 import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
+from uuid import UUID
 
 API_VERSION = "api.kagent.dev/v1alpha3"
 NAME_PREFIX = "ka-"
 NAME_DIGEST_LENGTH = 20
+MANAGED_BY = {"app.kubernetes.io/managed-by": "kompany"}
+ORGANIZATION_LABEL = "kompany/organization"
 
 
 class ObjectKind(StrEnum):
@@ -60,3 +63,8 @@ class ServiceState:
 def object_name(*parts: str) -> str:
     """A name that fits Kubernetes' 63 characters for any ids: the same parts always give the same name."""
     return NAME_PREFIX + hashlib.sha256("/".join(parts).encode()).hexdigest()[:NAME_DIGEST_LENGTH]
+
+
+def selector(organization_id: UUID) -> dict[str, str]:
+    """The labels of every object the core manages for an organization: it never touches an object without them."""
+    return {**MANAGED_BY, ORGANIZATION_LABEL: str(organization_id)}

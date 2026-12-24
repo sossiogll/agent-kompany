@@ -11,9 +11,9 @@ from support_kagent import AGENT, POLICY, SETTINGS, TEMPLATE, FakeKagent, closed
 from support_sandboxes import FakeSandboxes, answer
 
 from kompany.catalog import exposed_name
-from kompany.kagent import AgentSpec, KagentError, KagentErrorCode, ServiceState, object_name, render
+from kompany.kagent import AgentSpec, KagentError, KagentErrorCode, ServiceState, object_name, render, selector
 from kompany.org import approved_version, create_organization, deployment, deployments
-from kompany.runs import Outcome, Result, apply_version, desired_agents, selector
+from kompany.runs import Outcome, Result, apply_version, desired_agents
 from kompany.runs.apply import BACKOFF_BASE_SECONDS, MAX_ATTEMPTS, MAX_WATCH_SECONDS
 
 pytestmark = pytest.mark.db
@@ -946,9 +946,9 @@ def test_a_version_replaced_during_a_check_does_not_check_the_next_extension(eng
     document = with_two(engine, org)
 
     class Replacing(FakeSandboxes):
-        def run(self, *arguments):
+        def run(self, *arguments, **options):
             approve_next(engine, org, owner, document)
-            return super().run(*arguments)
+            return super().run(*arguments, **options)
 
     sandboxes = Replacing()
     _, outcome = deploy(engine, org, owner, document, sandboxes=sandboxes)

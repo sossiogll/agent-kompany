@@ -24,8 +24,15 @@ from kompany.config import (
     load_mcp_settings,
     load_settings,
 )
-from kompany.kagent import GrpcAgentIdentities, GrpcSandboxes, HttpKagent, KagentError, require_closed
-from kompany.mcp import NoExecutor, TokenVerifier, create_mcp_app
+from kompany.kagent import (
+    GrpcAgentIdentities,
+    GrpcEgressRules,
+    GrpcSandboxes,
+    HttpKagent,
+    KagentError,
+    require_closed,
+)
+from kompany.mcp import SandboxExecutor, TokenVerifier, create_mcp_app
 from kompany.runs import run
 from kompany.storage.engine import create_engine
 from kompany.storage.migrate import upgrade
@@ -84,9 +91,15 @@ def _serve_tools(settings: McpSettings, engine: Engine) -> None:
     # The SDK logs a line for every request it ends, which says nothing the core does not log better.
     logging.getLogger("mcp").setLevel(logging.WARNING)
     verifier = TokenVerifier(settings.issuer, settings.audience, settings.jwks_url, settings.ca_file)
-    with GrpcAgentIdentities(settings.kagent_address, settings.kagent_timeout) as identities:
+    address, namespace, timeout = settings.kagent_address, settings.kagent_namespace, settings.kagent_timeout
+    with (
+        GrpcAgentIdentities(address, timeout) as identities,
+        GrpcSandboxes(address, namespace, timeout) as sandboxes,
+        GrpcEgressRules(address, namespace, timeout) as rules,
+    ):
+        executor = SandboxExecutor(sandboxes, rules, settings.extensions)
         uvicorn.run(
-            create_mcp_app(settings, engine, verifier, identities, NoExecutor()),
+            create_mcp_app(settings, engine, verifier, identities, executor),
             host=settings.listen_host,
             port=settings.listen_port,
             proxy_headers=False,

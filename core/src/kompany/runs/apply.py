@@ -25,6 +25,7 @@ from sqlalchemy import Engine
 from kompany.catalog import CatalogError, ExtensionVersion, check_origin, get_version
 from kompany.catalog import ErrorCode as CatalogCode
 from kompany.config import ExtensionSettings, KagentSettings, internal_origin_service
+from kompany.extensions import EXTENSION_ANNOTATION, VERSION_ANNOTATION, desired_templates
 from kompany.kagent import (
     AgentSpec,
     Kagent,
@@ -37,18 +38,11 @@ from kompany.kagent import (
     render,
     render_policy,
     render_template,
+    selector,
 )
 from kompany.org import approved_version, deployments
 from kompany.runs.check import check_extension
-from kompany.runs.desired import (
-    AGENT_ANNOTATION,
-    EXTENSION_ANNOTATION,
-    PHASE_ANNOTATION,
-    VERSION_ANNOTATION,
-    desired_agents,
-    desired_templates,
-    selector,
-)
+from kompany.runs.desired import AGENT_ANNOTATION, PHASE_ANNOTATION, desired_agents
 from kompany.runs.rejection import DeploymentCode, Rejection
 
 logger = logging.getLogger(__name__)

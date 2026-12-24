@@ -2,15 +2,23 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "runs", "mcp", "api", "cli")
+LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "extensions", "runs", "mcp", "api", "cli")
 
 # What a layer must not import although it sits above it: the API reads the database and never talks to kagent, and the
 # MCP server admits calls from the database alone: it neither applies a statute nor shares anything with the API.
-FORBIDDEN_IMPORTS = {"api": ("kagent", "runs", "mcp"), "mcp": ("runs", "api")}
+FORBIDDEN_IMPORTS = {"api": ("kagent", "extensions", "runs", "mcp"), "extensions": ("org",), "mcp": ("runs", "api")}
+
+# What the MCP server takes of kagent: what running a tool needs. Nothing that writes an object or reaches Kubernetes.
+MCP_KAGENT_NAMES = {
+    "AgentIdentities", "EgressRules", "KagentError", "KagentErrorCode", "OutputTooLarge", "Sandbox", "Sandboxes",
+    "TemplateSpec", "render_policy",
+}
 
 # Only psycopg is allowed: tests must hit the same engine as production.
 FORBIDDEN_DRIVERS = {
@@ -46,6 +54,23 @@ def _imports(tree: ast.AST, package: list[str]) -> Iterator[list[str]]:
                 yield module
 
 
+def _kagent_reach(tree: ast.AST, package: list[str]) -> Iterator[str]:
+    """What a module of the MCP layer takes of kagent beyond its list; a submodule or the whole package counts."""
+    kagent = f"{PACKAGE}.kagent"
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names if alias.name.startswith(kagent))
+        elif isinstance(node, ast.ImportFrom):
+            base = package[: len(package) - (node.level - 1)] if node.level else []
+            module = ".".join(base + (node.module.split(".") if node.module else []))
+            if module == kagent:
+                yield from (f"{module}.{alias.name}" for alias in node.names if alias.name not in MCP_KAGENT_NAMES)
+            elif module.startswith(f"{kagent}."):
+                yield module
+            elif module == PACKAGE:
+                yield from (kagent for alias in node.names if alias.name == "kagent")
+
+
 def violations(sources: dict[str, str]) -> list[str]:
     """`sources` maps a module path relative to the package (`ledger/log.py`) to its code."""
     found = []
@@ -58,6 +83,8 @@ def violations(sources: dict[str, str]) -> list[str]:
         if layer not in LAYERS:
             found.append(f"{path}: top-level module {layer!r} is not in LAYERS")
             continue
+        if layer == "mcp":
+            found.extend(f"{path}: {layer} must not take {name}" for name in _kagent_reach(ast.parse(code), package))
         for imported in _imports(ast.parse(code), package):
             if imported[0] in FORBIDDEN_DRIVERS:
                 found.append(f"{path}: imports forbidden driver {imported[0]}")
@@ -84,7 +111,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py", "kagent/door.py", "kagent/sandboxes.py", "kagent/objects.py", "kagent/channel.py", "kagent/credential.py", "kagent/sandbox_client.py", "runs/check.py", "runs/rejection.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py", "kagent/door.py", "kagent/sandboxes.py", "kagent/objects.py", "kagent/channel.py", "kagent/credential.py", "kagent/sandbox_client.py", "runs/check.py", "runs/rejection.py", "extensions/bridge.py", "extensions/templates.py", "mcp/sandbox.py", "kagent/egress_client.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -194,3 +221,39 @@ def test_checker_keeps_the_mcp_layer_apart_from_the_runs_and_the_api():
     assert violations({"api/routes.py": "from kompany.mcp import admit"})
     assert violations({"api/routes.py": "from ..mcp.admission import admit"})
     assert violations({"cli.py": "from kompany.mcp import admit\nfrom kompany.runs import apply_version"}) == []
+
+
+def test_checker_puts_extensions_above_org_and_below_the_runs_and_apart_from_the_statute():
+    assert violations({"org/approvals.py": "from kompany.extensions import desired_templates"})
+    assert violations({"extensions/templates.py": "from kompany.runs import desired_agents"})
+    assert violations({"extensions/templates.py": "from kompany.mcp import admit"})
+    assert violations({"extensions/templates.py": "from kompany.org import approve"})
+    assert violations({"extensions/bridge.py": "from kompany import org"})
+    assert violations({"api/routes.py": "from kompany.extensions import desired_templates"})
+    assert violations({"extensions/bridge.py": "from kompany.kagent import Sandboxes\nfrom kompany.catalog import Tool"}) == []
+    assert violations({"runs/check.py": "from kompany.extensions import ask"}) == []
+    assert violations({"mcp/sandbox.py": "from kompany.extensions import ask"}) == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from kompany.kagent import HttpKagent",
+        "from kompany.kagent import Sandboxes, render_template",
+        "from kompany.kagent import Kagent",
+        "from kompany.kagent import *",
+        "from kompany.kagent.client import HttpKagent",
+        "from kompany.kagent.sandbox_client import Sandboxes",
+        "from ..kagent import HttpKagent",
+        "import kompany.kagent",
+        "from kompany import kagent",
+    ],
+)
+def test_checker_keeps_the_mcp_layer_to_the_names_it_may_take_of_kagent(code):
+    assert violations({"mcp/sandbox.py": code})
+
+
+def test_checker_leaves_kagent_to_the_other_layers():
+    assert violations({"mcp/sandbox.py": "from kompany.kagent import Sandboxes, render_policy"}) == []
+    assert violations({"cli.py": "from kompany.kagent import HttpKagent"}) == []
+    assert violations({"runs/apply.py": "from kompany.kagent import render_template"}) == []

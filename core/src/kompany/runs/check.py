@@ -4,48 +4,39 @@ server and compares the tools it lists with the approved ones. No tool is called
 What comes back from the sandbox is written by a program of someone else or next to it: it is read with limits, goes to
 the log quoted, and no text of it reaches the message the owner reads, which names approved tools only.
 """
-import json
 import logging
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import Field
 
 from kompany.catalog import ExtensionVersion
+from kompany.extensions import Answer, BridgeError, ask, definition, request
 from kompany.kagent import KagentError, KagentErrorCode, OutputTooLarge, Sandboxes, TemplateSpec
 from kompany.runs.rejection import DeploymentCode, Rejection
 
 logger = logging.getLogger(__name__)
 
-SCHEMA = 1
-BRIDGE = "/kompany/bridge"
 # Relative, so it is written in the workspace of the guest, where the process also starts.
 REQUEST_FILE = "kompany-check.json"
 MAX_SANDBOX_NAME = 200
 # How much longer than the server's time the sandbox lives, so it outlasts the calls around the check and kagent
 # removes it if the core never does.
 TTL_MARGIN = 300
-# How much longer than the server's time the process runs, so the bridge ends first and says what happened.
-PROCESS_MARGIN = 5
 MAX_ANSWER_BYTES = 256 * 1024
 # The bounds the bridge keeps to.
-MAX_DETAIL = 8192
 MAX_EXTRA = 20
 MAX_EXTRA_NAME = 128
 # How many tools of each kind the message names: it is cut at its end when stored.
 MAX_NAMED = 10
 
 
-class _Answer(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    schema_: Annotated[int, Field(alias="schema", ge=SCHEMA, le=SCHEMA)]
+class _Answer(Answer):
     outcome: Literal["ok", "extension_changed", "extension_failed", "extension_timeout", "invalid_request"]
     missing: list[str]
     different: list[str]
     extra: Annotated[list[Annotated[str, Field(max_length=MAX_EXTRA_NAME)]], Field(max_length=MAX_EXTRA)]
     extra_count: Annotated[int, Field(ge=0)]
-    detail: Annotated[str, Field(max_length=MAX_DETAIL)]
 
 
 def check_extension(sandboxes: Sandboxes, template: TemplateSpec, version: ExtensionVersion) -> str:
@@ -71,24 +62,18 @@ def check_extension(sandboxes: Sandboxes, template: TemplateSpec, version: Exten
 
 
 def _request(version: ExtensionVersion) -> bytes:
-    request = {
-        "schema": SCHEMA,
-        "command": version.runtime["command"],
-        "env": version.runtime["env"],
-        "timeout_seconds": version.runtime["limits"]["timeout_seconds"],
-        "tools": [
-            {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
-            for tool in version.tools
-        ],
-    }
-    return json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
+    return request(
+        version.runtime,
+        version.runtime["limits"]["timeout_seconds"],
+        tools=[definition(tool) for tool in version.tools],
+    )
 
 
 def _ask(sandboxes: Sandboxes, sandbox_id: str, version: ExtensionVersion) -> _Answer:
     """Run the bridge and read what it says."""
-    timeout = version.runtime["limits"]["timeout_seconds"] + PROCESS_MARGIN
+    seconds = version.runtime["limits"]["timeout_seconds"]
     try:
-        result = sandboxes.run(sandbox_id, [BRIDGE, "check", REQUEST_FILE], timeout, MAX_ANSWER_BYTES)
+        answer, stderr = ask(sandboxes, sandbox_id, "check", REQUEST_FILE, seconds, MAX_ANSWER_BYTES, _Answer)
     except OutputTooLarge:
         raise _failed(version, "the check wrote too much") from None
     except KagentError as error:
@@ -96,16 +81,11 @@ def _ask(sandboxes: Sandboxes, sandbox_id: str, version: ExtensionVersion) -> _A
             raise
         logger.warning("check of %s %s: %s", version.extension, version.version, error)
         raise _failed(version, "the check could not be run") from None
-    if result.exit_code != 0:
-        _log_failure(version, f"exit code {result.exit_code}", result.stderr)
-        raise _failed(version, "the check ended with an error")
-    try:
-        answer = _Answer.model_validate_json(result.stdout)
-    except ValidationError:
-        _log_failure(version, "invalid answer", result.stderr)
-        raise _failed(version, "the check gave an invalid answer") from None
+    except BridgeError as error:
+        _log_failure(version, error.detail, error.stderr)
+        raise _failed(version, f"the check {error}") from None
     if answer.outcome != "ok":
-        _log_failure(version, answer.detail, result.stderr)
+        _log_failure(version, answer.detail, stderr)
     return answer
 
 

@@ -144,6 +144,35 @@ def recorded_revisions(connection: Connection, organization_id: UUID, version: i
     return [RecordedRevision(**row) for row in rows]
 
 
+def checked_extension(
+    connection: Connection, organization_id: UUID, extension: str, version: str
+) -> RecordedExtension | None:
+    """What the deployment in force of the organization checked of this version of an extension; None when nothing is in
+    force or the one in force pins another version."""
+    row = connection.execute(
+        select(
+            extension_revision.c.extension,
+            extension_revision.c.extension_version.label("version"),
+            extension_revision.c.kagent_name,
+            extension_revision.c.revision,
+        )
+        .join(
+            policy_deployment,
+            and_(
+                policy_deployment.c.organization_id == extension_revision.c.organization_id,
+                policy_deployment.c.version == extension_revision.c.version,
+            ),
+        )
+        .where(
+            policy_deployment.c.organization_id == organization_id,
+            policy_deployment.c.state == IN_FORCE,
+            extension_revision.c.extension == extension,
+            extension_revision.c.extension_version == version,
+        )
+    ).mappings().first()
+    return None if row is None else RecordedExtension(**row)
+
+
 def retry(connection: Connection, organization_id: UUID, version: int, requested_by: UUID, now: datetime) -> Deployment:
     """Try a rejected version again, from the first attempt.
 

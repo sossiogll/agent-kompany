@@ -1,7 +1,7 @@
 from uuid import UUID
 
-from kompany.kagent import object_name
-from kompany.runs import desired_agents, selector
+from kompany.kagent import object_name, selector
+from kompany.runs import desired_agents
 
 ORG = UUID("11111111-2222-3333-4444-555555555555")
 

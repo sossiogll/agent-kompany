@@ -236,7 +236,8 @@ def test_the_ready_timeout_bounds_are_accepted(value):
     assert load_kagent_settings(KAGENT_ENVIRON | {"KOMPANY_KAGENT_READY_TIMEOUT": value}).ready_timeout == int(value)
 
 
-MCP_ENVIRON = {
+MCP_ENVIRON = EXTENSION_ENVIRON | {
+    "KOMPANY_KAGENT_MCP_TIMEOUT": "60",
     "KOMPANY_DATABASE_URL": URL,
     "KOMPANY_MCP_LISTEN": "0.0.0.0:8081",
     "KOMPANY_IDP_ISSUER": "https://idp.ate-system.svc",
@@ -261,6 +262,8 @@ def test_reads_mcp_settings():
         kagent_address="kagent-controller.kagent:8083",
         kagent_timeout=5,
         kagent_namespace="kompany-agents",
+        call_timeout=60,
+        extensions=load_extension_settings(MCP_ENVIRON),
     )
 
 
@@ -423,8 +426,22 @@ def test_the_ceilings_are_read_as_numbers():
     assert (settings.max_timeout_seconds, settings.max_response_bytes) == (45, 2048)
 
 
-def test_the_mcp_does_not_read_the_extension_variables():
-    assert load_mcp_settings(MCP_ENVIRON).kagent_namespace == "kompany-agents"
+@pytest.mark.parametrize("value", ["", "0", "3601", "-1", "1.5", "ten", " 5", "٣"])
+def test_the_time_kagent_waits_is_between_one_and_3600_seconds(value):
+    with pytest.raises(ConfigError, match="KOMPANY_KAGENT_MCP_TIMEOUT"):
+        load_mcp_settings(MCP_ENVIRON | {"KOMPANY_KAGENT_MCP_TIMEOUT": value})
+
+
+@pytest.mark.parametrize("longest, waited", [(30, 37), (3593, 3600), (1, 8)])
+def test_the_longest_extension_leaves_seven_seconds_of_what_kagent_waits(longest, waited):
+    environ = MCP_ENVIRON | {"KOMPANY_EXTENSION_MAX_TIMEOUT": str(longest)}
+    assert load_mcp_settings(environ | {"KOMPANY_KAGENT_MCP_TIMEOUT": str(waited)}).call_timeout == waited
+    with pytest.raises(ConfigError) as error:
+        load_mcp_settings(environ | {"KOMPANY_KAGENT_MCP_TIMEOUT": str(waited - 1)})
+    message = str(error.value)
+    assert "KOMPANY_EXTENSION_MAX_TIMEOUT" in message and "KOMPANY_KAGENT_MCP_TIMEOUT" in message
+    assert "7 seconds" in message
+    assert str(longest) not in message.replace("7 seconds", "") and str(waited - 1) not in message.replace("7 seconds", "")
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from kompany.cli import MCP_CONCURRENCY, main
 from kompany.kagent import KagentError, KagentErrorCode
-from kompany.mcp import NoExecutor
+from kompany.mcp import SandboxExecutor
 
 pytestmark = pytest.mark.db
 
@@ -18,6 +18,11 @@ MCP_VARIABLES = {
     "KOMPANY_KAGENT_GRPC_ADDRESS": "kagent.example:8083",
     "KOMPANY_KAGENT_GRPC_TIMEOUT": "7",
     "KOMPANY_KAGENT_NAMESPACE": "agents",
+    "KOMPANY_KAGENT_MCP_TIMEOUT": "60",
+    "KOMPANY_SUBSTRATE_NAMESPACE": "substrate",
+    "KOMPANY_NAMESPACE": "kompany",
+    "KOMPANY_EXTENSION_MAX_TIMEOUT": "30",
+    "KOMPANY_EXTENSION_MAX_RESPONSE_BYTES": "1048576",
 }
 
 
@@ -25,11 +30,12 @@ def environ(database_url, **changes):
     return {"KOMPANY_DATABASE_URL": database_url, **MCP_VARIABLES} | changes
 
 
+CLIENTS = ("GrpcAgentIdentities", "GrpcSandboxes", "GrpcEgressRules")
 asked: list[tuple] = []
 
 
 class Closed:
-    """Stands in for `GrpcAgentIdentities`: remembers how it was built and whether it was closed."""
+    """Stands in for each of the clients of kagent: remembers how it was built and whether it was closed."""
 
     built: list["Closed"] = []
 
@@ -51,7 +57,8 @@ def served(monkeypatch):
     Closed.built = []
     runs = []
     asked.clear()
-    monkeypatch.setattr("kompany.cli.GrpcAgentIdentities", Closed)
+    for name in CLIENTS:
+        monkeypatch.setattr(f"kompany.cli.{name}", type(name, (Closed,), {}))
     monkeypatch.setattr("kompany.cli.uvicorn.run", lambda app, **options: runs.append((app, options)))
     monkeypatch.setattr("kompany.cli.require_closed", lambda *arguments: asked.append(arguments))
     return runs
@@ -87,9 +94,12 @@ def test_mcp_migrates_and_serves_with_uvicorn_as_declared(empty_engine, database
         "access_log": False,
         "limit_concurrency": MCP_CONCURRENCY,
     }
-    (built,) = Closed.built
-    assert built.arguments == ("kagent.example:8083", 7)
-    assert built.closed
+    assert {type(built).__name__: built.arguments for built in Closed.built} == {
+        "GrpcAgentIdentities": ("kagent.example:8083", 7),
+        "GrpcSandboxes": ("kagent.example:8083", "agents", 7),
+        "GrpcEgressRules": ("kagent.example:8083", "agents", 7),
+    }
+    assert all(built.closed for built in Closed.built)
     assert asked == [("kagent.example:8083", 7)]
 
 
@@ -98,10 +108,20 @@ def test_the_sdk_logger_is_quiet_about_each_request(database_url, served):
     assert logging.getLogger("mcp").level == logging.WARNING
 
 
-def test_the_application_served_runs_nothing_without_an_extension(database_url, served):
+def test_the_application_served_runs_tools_in_sandboxes_with_the_limits_of_the_installation(database_url, served):
     main(["mcp"], environ(database_url))
     ((app, _),) = served
-    assert isinstance(app._executor, NoExecutor)
+    executor = app._executor
+    assert isinstance(executor, SandboxExecutor)
+    built = {type(each).__name__: each for each in Closed.built}
+    assert (executor._sandboxes, executor._rules) == (built["GrpcSandboxes"], built["GrpcEgressRules"])
+    assert executor._settings.max_timeout_seconds == 30
+    assert app._call_seconds == 59
+
+
+def test_a_call_too_short_for_the_longest_extension_exits_with_2(database_url, capsys):
+    assert main(["mcp"], environ(database_url, KOMPANY_KAGENT_MCP_TIMEOUT="36")) == 2
+    assert "KOMPANY_KAGENT_MCP_TIMEOUT" in capsys.readouterr().err
 
 
 def test_kagent_is_released_when_the_server_fails(database_url, served, monkeypatch):
@@ -111,7 +131,7 @@ def test_kagent_is_released_when_the_server_fails(database_url, served, monkeypa
     monkeypatch.setattr("kompany.cli.uvicorn.run", failing)
     with pytest.raises(RuntimeError):
         main(["mcp"], environ(database_url))
-    assert Closed.built[0].closed
+    assert len(Closed.built) == 3 and all(built.closed for built in Closed.built)
 
 
 @pytest.mark.parametrize("code", [KagentErrorCode.OPEN, KagentErrorCode.UNREACHABLE])

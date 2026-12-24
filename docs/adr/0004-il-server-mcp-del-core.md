@@ -268,3 +268,9 @@ processi, file e lettura delle policy di uscita.**
 Il vincolo di prima proteggeva meno di quanto dicesse: `mcp` deve comunque raggiungere l'API di kagent per risolvere le
 identità, e in kagent 1.0.2 chi la raggiunge può fare tutto. La forma nuova vale dal codice del passo 2.7; fino ad allora
 il processo usa solo `ResolveAgentIdentity`.
+
+### 2026-12-24: il vincolo 5 e i modelli delle sandbox
+
+Con la nota dell'ADR 0005 sull'esecutore (Sossio, «Accetto, procedi») il processo `mcp` legge anche i `SandboxTemplate`. Il
+vincolo 5 diventa: **nessun segreto verso kagent e nessun permesso su Kubernetes; di kagent il processo usa solo identità,
+sandbox, processi, file e lettura delle policy di uscita e dei modelli delle sandbox.** Il perché è in quella nota.

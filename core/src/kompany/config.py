@@ -34,6 +34,7 @@ IDP_CA_FILE_VARIABLE = "KOMPANY_IDP_CA_FILE"
 MCP_AUDIENCE_VARIABLE = "KOMPANY_MCP_AUDIENCE"
 KAGENT_GRPC_ADDRESS_VARIABLE = "KOMPANY_KAGENT_GRPC_ADDRESS"
 KAGENT_GRPC_TIMEOUT_VARIABLE = "KOMPANY_KAGENT_GRPC_TIMEOUT"
+KAGENT_MCP_TIMEOUT_VARIABLE = "KOMPANY_KAGENT_MCP_TIMEOUT"
 KAGENT_WORKER_POOL_VARIABLE = "KOMPANY_KAGENT_WORKER_POOL"
 KAGENT_SNAPSHOT_LOCATION_VARIABLE = "KOMPANY_KAGENT_SNAPSHOT_LOCATION"
 MIN_READY_TIMEOUT = 1
@@ -41,6 +42,11 @@ MAX_READY_TIMEOUT = 3600
 HTTPS_PREFIX = "https://"
 MIN_GRPC_TIMEOUT = 1
 MAX_GRPC_TIMEOUT = 30
+MIN_CALL_TIMEOUT = 1
+MAX_CALL_TIMEOUT = 3600
+# The seconds of a call that are not the tool's own: 5 at least to prepare the sandbox, 1 to start the process and read
+# its answer, and 1 to answer before kagent stops waiting.
+CALL_OVERHEAD_SECONDS = 7
 # The guest closes a process after an hour and truncates every stream past 10 MiB: a manifest cannot ask for more than the
 # guest gives, whatever the installation concedes.
 MAX_EXTENSION_TIMEOUT = 3600
@@ -125,6 +131,9 @@ class McpSettings(Settings):
     # How long one question to kagent may take, in seconds.
     kagent_timeout: int
     kagent_namespace: str
+    # The `timeout` of the `RemoteMCPServer` that names the core: after it kagent no longer waits for an answer.
+    call_timeout: int
+    extensions: ExtensionSettings
 
 
 @dataclass(frozen=True)
@@ -310,23 +319,41 @@ def load_kagent_settings(environ: Mapping[str, str]) -> KagentSettings:
     )
 
 
+def _call_timeout(environ: Mapping[str, str], extensions: ExtensionSettings) -> int:
+    timeout = _whole_number(environ, KAGENT_MCP_TIMEOUT_VARIABLE, MIN_CALL_TIMEOUT, MAX_CALL_TIMEOUT, "seconds")
+    if extensions.max_timeout_seconds > timeout - CALL_OVERHEAD_SECONDS:
+        raise ConfigError(
+            f"{EXTENSION_MAX_TIMEOUT_VARIABLE} must be at least {CALL_OVERHEAD_SECONDS} seconds less than "
+            f"{KAGENT_MCP_TIMEOUT_VARIABLE}"
+        )
+    return timeout
+
+
 def load_mcp_settings(environ: Mapping[str, str]) -> McpSettings:
+    # Every missing variable is named in one error; the namespace of kagent is the extensions' too.
     _require(
         environ,
         (
-            DATABASE_URL_VARIABLE,
-            MCP_LISTEN_VARIABLE,
-            IDP_ISSUER_VARIABLE,
-            IDP_JWKS_URL_VARIABLE,
-            IDP_CA_FILE_VARIABLE,
-            MCP_AUDIENCE_VARIABLE,
-            KAGENT_GRPC_ADDRESS_VARIABLE,
-            KAGENT_GRPC_TIMEOUT_VARIABLE,
-            KAGENT_NAMESPACE_VARIABLE,
+            *dict.fromkeys(
+                (
+                    DATABASE_URL_VARIABLE,
+                    MCP_LISTEN_VARIABLE,
+                    IDP_ISSUER_VARIABLE,
+                    IDP_JWKS_URL_VARIABLE,
+                    IDP_CA_FILE_VARIABLE,
+                    MCP_AUDIENCE_VARIABLE,
+                    KAGENT_GRPC_ADDRESS_VARIABLE,
+                    KAGENT_GRPC_TIMEOUT_VARIABLE,
+                    KAGENT_NAMESPACE_VARIABLE,
+                    KAGENT_MCP_TIMEOUT_VARIABLE,
+                    *EXTENSION_VARIABLES,
+                )
+            ),
         ),
     )
     host, port = _listen(environ, MCP_LISTEN_VARIABLE)
     kagent_address, kagent_timeout = _kagent_grpc(environ)
+    extensions = load_extension_settings(environ)
     return McpSettings(
         database_url=_database_url(environ),
         listen_host=host,
@@ -338,4 +365,6 @@ def load_mcp_settings(environ: Mapping[str, str]) -> McpSettings:
         kagent_address=kagent_address,
         kagent_timeout=kagent_timeout,
         kagent_namespace=_kubernetes_name(environ, KAGENT_NAMESPACE_VARIABLE, DNS_LABEL),
+        call_timeout=_call_timeout(environ, extensions),
+        extensions=extensions,
     )

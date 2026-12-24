@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
+import anyio
 import httpx
 import httpx2
 import pytest
@@ -13,13 +14,15 @@ import uvicorn
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import text
-from support import ISSUE, NAME, NOW, PULL, approve_next, notes, record, register_notes, rows, statute
+from support import ISSUE, NAME, NOW, PULL, approve_next, checked, notes, record, register_notes, rows, statute
 from support_identity import AUDIENCE, ISSUER, FakeAgentIdentities, FakeVerifier, Issuer, JwksServer
+from support_manifest import SETTINGS as EXTENSION_SETTINGS
 
 from kompany.config import McpSettings
-from kompany.kagent import ResolvedAgent
-from kompany.mcp import Call, NoExecutor, Outcome, TokenVerifier, create_mcp_app
+from kompany.kagent import ResolvedAgent, object_name
+from kompany.mcp import Call, Outcome, TokenVerifier, create_mcp_app, server
 from kompany.mcp.admission import CAP_LOCK_CLASS
+from kompany.org import RecordedExtension
 
 pytestmark = pytest.mark.db
 
@@ -40,6 +43,8 @@ SETTINGS = McpSettings(
     kagent_address="kagent:8083",
     kagent_timeout=5,
     kagent_namespace=NAMESPACE,
+    call_timeout=60,
+    extensions=EXTENSION_SETTINGS,
 )
 
 
@@ -48,7 +53,7 @@ class RecordingExecutor:
 
     def __init__(self) -> None:
         self.calls: list[Call] = []
-        self.outcome = Outcome("done")
+        self.outcome = Outcome(("done",))
         self.failure: Exception | None = None
         self.during = None
 
@@ -150,7 +155,8 @@ def mcp(app):
 
 def enroll(engine, org, owner, document=None, session_token=TOKEN, identities=None, **recorded):
     """Put a statute in force with a recorded revision, and let kagent resolve the token to it."""
-    record(engine, org, approve_next(engine, org, owner, document or statute()), **recorded)
+    document = document or statute()
+    record(engine, org, approve_next(engine, org, owner, document), extensions=checked(document), **recorded)
     if identities is not None:
         identities.sessions[session_token] = ResolvedAgent(NAMESPACE, NAME, SESSION_ID, recorded.get("revision", "r1"))
 
@@ -196,8 +202,11 @@ def test_an_admitted_call_reaches_the_executor_with_who_and_what_after_it_was_re
     assert result_of(reply)["content"] == [{"type": "text", "text": "done"}]
     assert not result_of(reply).get("isError")
     (call,) = executor.calls
-    assert (call.organization_id, call.agent_id, call.phase_id, call.session_id) == (org, "dev", "plan", SESSION_ID)
-    assert (call.extension, call.version, call.tool, call.arguments) == ("github", "1.2.0", "get_issue", {"repository": "r"})
+    assert (call.organization_id, call.session_id) == (org, SESSION_ID)
+    assert (call.tool, call.arguments) == ("get_issue", {"repository": "r"})
+    assert (call.version.extension, call.version.version) == ("github", "1.2.0")
+    assert [tool.name for tool in call.version.tools] == ["count_open_issues", "create_pull_request", "get_issue"]
+    assert call.checked == RecordedExtension("github", "1.2.0", object_name("github", "1.2.0"), "checked-github")
     assert calls_recorded(engine) == [("github", "get_issue", True, None)]
 
 
@@ -212,17 +221,135 @@ def test_the_arguments_of_a_call_are_not_in_its_repr(mcp, executor, session):
 
 
 def test_a_failed_tool_is_a_refusal_with_its_code_and_message(mcp, executor, session):
-    executor.outcome = Outcome("the repository does not exist", code="not_found")
+    executor.outcome = Outcome(("the repository does not exist",), code="not_found")
     assert refusal_of(mcp.call("github__get_issue")) == {"code": "not_found", "message": "the repository does not exist"}
 
 
-def test_without_an_extension_to_run_it_an_admitted_call_is_unavailable_and_recorded_as_admitted(
-    engine, org, owner, identities, verifier, session
+def test_an_extension_that_is_not_checked_in_force_is_unavailable_and_the_call_recorded_as_admitted(
+    mcp, engine, org, owner, identities, executor
 ):
-    with serving(create_mcp_app(SETTINGS, engine, verifier, identities, NoExecutor())) as url:
-        reply = Mcp(url).call("github__get_issue")
-    assert refusal_of(reply)["code"] == "tool_unavailable"
+    record(engine, org, approve_next(engine, org, owner, statute()), free=[ISSUE])
+    identities.sessions[TOKEN] = ResolvedAgent(NAMESPACE, NAME, SESSION_ID, "r1")
+    reply = mcp.call("github__get_issue")
+    assert refusal_of(reply) == {
+        "code": "tool_unavailable",
+        "message": "the version of the extension that provides this tool is not in force yet, try again later",
+    }
+    assert executor.calls == []
     assert calls_recorded(engine) == [("github", "get_issue", True, None)]
+
+
+def test_a_newer_version_of_the_extension_that_is_not_in_force_yet_is_unavailable(
+    mcp, engine, org, owner, identities, executor
+):
+    register_notes(engine)
+    enroll(engine, org, owner, notes(), identities=identities, free=["notes__write"])
+    register_notes(engine, "2.0.0")
+    approve_next(engine, org, owner, notes("2.0.0"))
+    assert refusal_of(mcp.call("notes__write", {"title": "t"}))["code"] == "tool_unavailable"
+    assert executor.calls == []
+
+
+@BOTH
+def test_several_texts_of_a_tool_are_several_contents(mcp, executor, session, era):
+    executor.outcome = Outcome(("one", "two"))
+    assert result_of(mcp.call("github__get_issue", era=era))["content"] == [
+        {"type": "text", "text": "one"}, {"type": "text", "text": "two"}
+    ]
+
+
+def test_the_texts_of_a_failed_tool_are_joined_in_one_message(mcp, executor, session):
+    executor.outcome = Outcome(("one", "two"), code="tool_failed")
+    assert refusal_of(mcp.call("github__get_issue")) == {"code": "tool_failed", "message": "one\ntwo"}
+
+
+def test_the_deadline_of_a_call_is_a_second_less_than_kagent_waits_from_its_arrival(mcp, executor, verifier, session):
+    verify = verifier.verify
+
+    def slow(token):
+        time.sleep(0.5)
+        return verify(token)
+
+    verifier.verify = slow
+    before = time.monotonic()
+    mcp.call("github__get_issue")
+    after = time.monotonic()
+    (call,) = executor.calls
+    # Taken when the request arrived, before the token was checked.
+    assert before + 59 <= call.deadline <= after - 0.5 + 59
+
+
+class Held:
+    """Holds every execution until `release`, and counts those inside."""
+
+    def __init__(self, executor) -> None:
+        self.release = threading.Event()
+        self.inside = threading.Semaphore(0)
+        executor.during = self._hold
+
+    def _hold(self, call):
+        self.inside.release()
+        assert self.release.wait(20)
+
+
+def test_with_every_place_taken_a_call_is_refused_at_once_and_the_tools_still_listed(mcp, executor, session):
+    assert server.EXECUTION_PLACES == 20
+    held = Held(executor)
+    with ThreadPoolExecutor(server.EXECUTION_PLACES) as pool:
+        try:
+            running = [pool.submit(mcp.call, "github__get_issue") for _ in range(server.EXECUTION_PLACES)]
+            for _ in running:
+                assert held.inside.acquire(timeout=20), "not every place was given"
+            started = time.monotonic()
+            refusal = refusal_of(mcp.call("github__get_issue"))
+            assert time.monotonic() - started < 5
+            assert refusal == {
+                "code": "extension_unreachable", "message": "all the places to run tools are taken, try again"
+            }
+            assert result_of(mcp.tools())["tools"]
+            assert len(executor.calls) == server.EXECUTION_PLACES
+        finally:
+            held.release.set()
+        assert all(not result_of(each.result(20)).get("isError") for each in running)
+
+
+@pytest.mark.parametrize("end", ["success", "failure", "exception"])
+def test_a_place_is_given_back_however_the_tool_ends(engine, verifier, identities, executor, session, monkeypatch, end):
+    monkeypatch.setattr(server, "EXECUTION_PLACES", 1)
+    if end == "failure":
+        executor.outcome = Outcome(("no",), code="tool_failed")
+    if end == "exception":
+        executor.failure = RuntimeError("boom")
+    with serving(create_mcp_app(SETTINGS, engine, verifier, identities, executor, clock=lambda: NOW)) as url:
+        for _ in range(3):
+            Mcp(url).call("github__get_issue")
+    assert len(executor.calls) == 3
+
+
+def test_a_cancelled_call_keeps_its_place_until_the_tool_ends(app, executor):
+    held = Held(executor)
+
+    async def scenario():
+        # What the lifespan makes, with one place.
+        app._places, app._execution_threads = anyio.Semaphore(1), anyio.CapacityLimiter(1)
+        scope = anyio.CancelScope()
+
+        async def cancelled():
+            with scope:
+                await app._execute(None)
+
+        async with anyio.create_task_group() as group:
+            group.start_soon(cancelled)
+            try:
+                assert await anyio.to_thread.run_sync(held.inside.acquire, True, 10)
+                scope.cancel()
+                await anyio.sleep(0.2)
+                assert app._places.value == 0
+            finally:
+                held.release.set()
+        assert app._places.value == 1
+
+    anyio.run(scenario)
 
 
 def test_the_executor_runs_after_the_commit_and_holds_neither_the_row_nor_the_cap_lock(

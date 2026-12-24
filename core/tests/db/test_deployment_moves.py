@@ -10,6 +10,7 @@ from kompany.org import (
     ErrorCode,
     StatuteError,
     approve,
+    checked_extension,
     create_organization,
     deployment,
     deployment_overview,
@@ -247,6 +248,69 @@ def test_a_version_that_is_not_applying_records_no_revision_of_an_extension(engi
     checked = [deployments.RecordedExtension("github", "1.2.0", NAME, "r7")]
     assert not move(engine, deployments.put_in_force, org, version, [], checked, LATER)
     assert rows(engine, "SELECT count(*) FROM kompany.extension_revision") == [(0,)]
+
+
+def checked(engine, org, extension="github", version="1.2.0"):
+    with engine.connect() as connection:
+        return checked_extension(connection, org, extension, version)
+
+
+def recorded(revision_of_check="r7", version="1.2.0"):
+    return deployments.RecordedExtension("github", version, NAME, revision_of_check)
+
+
+def test_what_was_checked_of_an_extension_is_that_of_the_deployment_in_force(engine, org, owner):
+    first = applying(engine, org, owner)
+    assert checked(engine, org) is None
+    assert move(engine, deployments.put_in_force, org, first, [], [recorded("r1")], NOW)
+    assert checked(engine, org) == recorded("r1")
+    assert checked(engine, org, version="9.9.9") is None
+    assert checked(engine, org, extension="files") is None
+    assert checked(engine, uuid4()) is None
+
+
+def test_a_deployment_that_is_not_in_force_does_not_count(engine, org, owner):
+    first = applying(engine, org, owner)
+    assert move(engine, deployments.put_in_force, org, first, [], [recorded("r1")], NOW)
+    # Neither a newer version on its way nor a rejected one replaces what is in force.
+    second = applying(engine, org, owner)
+    assert checked(engine, org) == recorded("r1")
+    assert move(engine, deployments.reject, org, second, "kagent_refused", "no", NOW)
+    assert checked(engine, org) == recorded("r1")
+    third = applying(engine, org, owner)
+    assert move(engine, deployments.put_in_force, org, third, [], [], NOW)
+    # The superseded one still holds its rows.
+    assert checked(engine, org) is None
+
+
+def test_revisions_of_deployments_that_are_not_in_force_are_ignored(engine, org, owner):
+    version = approve_next(engine, org, owner)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO kompany.extension_revision (organization_id, version, extension, extension_version, "
+                "kagent_name, revision, recorded_at) VALUES (:org, :version, 'github', '1.2.0', :name, 'r', :now)"
+            ),
+            {"org": org, "version": version, "name": NAME, "now": NOW},
+        )
+    for state in ("pending", "applying", "rejected", "superseded"):
+        with engine.begin() as connection:
+            error = "'x'" if state == "rejected" else "NULL"
+            connection.execute(
+                text(f"UPDATE kompany.policy_deployment SET state = '{state}', error_code = {error}, error_message = {error}")
+            )
+        assert checked(engine, org) is None, state
+
+
+def test_another_organization_has_nothing_checked(engine, org, owner):
+    version = applying(engine, org, owner)
+    assert move(engine, deployments.put_in_force, org, version, [], [recorded()], NOW)
+    with engine.begin() as connection:
+        other = create_organization(connection, "Other", NOW)
+    assert checked(engine, other) is None
+    theirs = applying(engine, other, owner)
+    assert move(engine, deployments.put_in_force, other, theirs, [], [recorded("theirs")], NOW)
+    assert checked(engine, org) == recorded()
 
 
 def test_a_version_in_force_with_no_agents_records_none(engine, org, owner):

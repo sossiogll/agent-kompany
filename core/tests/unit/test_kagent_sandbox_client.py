@@ -4,6 +4,7 @@ import threading
 import time
 import traceback
 from concurrent import futures
+from types import SimpleNamespace
 
 import grpc
 import pytest
@@ -25,7 +26,7 @@ from kompany.kagent.guest_pb2 import (
     WriteFileRequest,
     WriteFileResponse,
 )
-from kompany.kagent.sandbox_service_pb2 import (
+from kompany.kagent.kagent_api_pb2 import (
     RUNTIME_STATE_FAILED,
     RUNTIME_STATE_READY,
     CreateSandboxRequest,
@@ -264,6 +265,8 @@ FAILURES = [
     for method in sorted(CALLS)
     for status in STATUSES
     if (method, status) != ("DeleteSandbox", grpc.StatusCode.NOT_FOUND)
+    # Asked again rather than failed, which has its own tests.
+    and (method, status) != ("CreateSandbox", grpc.StatusCode.ABORTED)
 ]
 
 
@@ -275,6 +278,7 @@ def test_a_status_says_whether_asking_again_would_help_and_nothing_else_of_it_sh
         CALLS[method](sandboxes)
     error = raised.value
     trace = "".join(traceback.format_exception(error))
+    assert [call[0] for call in kagent.calls].count(method) == 1
     assert error.__cause__ is None and error.__suppress_context__
     assert DETAILS not in trace and "Bearer" not in trace
     if too_large:
@@ -308,3 +312,138 @@ def test_a_server_that_is_down_is_unreachable(kagent):
     with client(kagent, timeout=2) as sandboxes, pytest.raises(KagentError) as raised:
         sandboxes.write_file("sandbox-1", "file.json", b"{}")
     assert raised.value.code == KagentErrorCode.UNREACHABLE
+
+
+@pytest.fixture
+def quick_retries(monkeypatch):
+    monkeypatch.setattr(sandbox_client, "ABORTED_PAUSE_SECONDS", (0.01, 0.02))
+
+
+def create(sandboxes, **options) -> Sandbox:
+    return sandboxes.create("ka-0123", "request-1", "a name", 320, **options)
+
+
+def test_callers_of_a_sandbox_that_is_being_made_ask_again_and_get_the_same_one(kagent, quick_retries):
+    """As kagent: while the first request is making the sandbox, another of the same id is answered ABORTED."""
+    lock, making, aborted = threading.Lock(), [], threading.Event()
+    made = threading.Event()
+
+    def behaviour(request, context):
+        with lock:
+            first = not making
+            if first:
+                making.append(request.request_id)
+        if first:
+            assert aborted.wait(10)
+            made.set()
+        elif not made.is_set():
+            aborted.set()
+            context.abort(grpc.StatusCode.ABORTED, DETAILS)
+        return ready(id=f"sandbox-of-{request.request_id}")
+
+    kagent.behaviour["CreateSandbox"] = behaviour
+    with client(kagent) as sandboxes, futures.ThreadPoolExecutor(2) as pool:
+        found = [each.result(10) for each in [pool.submit(create, sandboxes) for _ in range(2)]]
+    assert found == [Sandbox("sandbox-of-request-1", "rev-1")] * 2
+    requests = [request for _, request, _, _ in kagent.calls]
+    assert len(requests) >= 3 and all(request == requests[0] for request in requests)
+
+
+def test_each_repetition_gets_what_is_left(kagent, quick_retries):
+    answers = iter([True, True, False])
+
+    def behaviour(request, context):
+        if next(answers):
+            time.sleep(0.3)
+            context.abort(grpc.StatusCode.ABORTED, DETAILS)
+        return ready()
+
+    kagent.behaviour["CreateSandbox"] = behaviour
+    with client(kagent) as sandboxes:
+        create(sandboxes, within=5)
+    first, second, third = (remaining for _, _, _, remaining in kagent.calls)
+    assert first > second + 0.2 and second > third + 0.2 and first <= 6
+
+
+@pytest.mark.parametrize("bound", ["within", "lifecycle"])
+def test_aborted_until_the_time_is_over_is_unreachable_and_stops(kagent, quick_retries, monkeypatch, bound):
+    kagent.behaviour["CreateSandbox"] = aborting(grpc.StatusCode.ABORTED)
+    if bound == "lifecycle":
+        monkeypatch.setattr(sandbox_client, "LIFECYCLE_TIMEOUT", 0.5)
+    started = time.monotonic()
+    with client(kagent) as sandboxes, pytest.raises(KagentError) as raised:
+        create(sandboxes, within=0.5 if bound == "within" else None)
+    assert raised.value.code == KagentErrorCode.UNREACHABLE and DETAILS not in str(raised.value)
+    assert 0.3 < time.monotonic() - started < 3
+    assert len(kagent.calls) > 2
+
+
+def test_the_pause_before_asking_again_is_between_its_bounds(kagent, monkeypatch):
+    pauses, asked = [], []
+    monkeypatch.setattr(sandbox_client.time, "sleep", pauses.append)
+    monkeypatch.setattr(sandbox_client.random, "uniform", lambda low, high: asked.append((low, high)) or 0.3)
+    answers = iter([True, False])
+
+    def behaviour(request, context):
+        if next(answers):
+            context.abort(grpc.StatusCode.ABORTED, DETAILS)
+        return ready()
+
+    kagent.behaviour["CreateSandbox"] = behaviour
+    with client(kagent) as sandboxes:
+        create(sandboxes)
+    assert asked == [(0.2, 0.5)] and pauses == [0.3]
+
+
+@pytest.mark.parametrize("within", [0, -1])
+def test_with_no_time_left_nothing_is_asked(kagent, within):
+    with client(kagent) as sandboxes:
+        for method in (
+            lambda: create(sandboxes, within=within),
+            lambda: sandboxes.write_file("sandbox-1", "f", b"", within=within),
+            lambda: sandboxes.run("sandbox-1", ["x"], 1, 10, within=within),
+        ):
+            with pytest.raises(KagentError) as raised:
+                method()
+            assert raised.value.code == KagentErrorCode.UNREACHABLE
+    assert kagent.calls == []
+
+
+def test_within_shortens_every_call_and_never_lengthens_one(kagent):
+    with client(kagent, timeout=7) as sandboxes:
+        create(sandboxes, within=3)
+        sandboxes.write_file("sandbox-1", "f", b"", within=3)
+        sandboxes.write_file("sandbox-1", "f", b"", within=100)
+    created, written, unbounded = (remaining for _, _, _, remaining in kagent.calls)
+    assert created <= 4 and written <= 4 and 4 < unbounded <= 8
+
+
+def test_within_bounds_the_start_and_the_output_together(kagent):
+    def slow_start(request, context):
+        time.sleep(0.6)
+        return Process(process_id="process-1")
+
+    def behaviour(request, context):
+        kagent.release.wait(10)
+        yield exited()
+
+    kagent.behaviour["StartProcess"] = slow_start
+    kagent.behaviour["StreamProcessOutput"] = behaviour
+    started = time.monotonic()
+    with client(kagent) as sandboxes, pytest.raises(KagentError, match="DEADLINE_EXCEEDED"):
+        sandboxes.run("sandbox-1", ["x"], 25, 10, within=1)
+    assert time.monotonic() - started < 1.4
+    (_, _, _, start), (_, _, _, stream) = kagent.calls
+    assert start <= 2 and stream < 0.6
+
+
+def test_nothing_is_asked_once_the_time_is_over(kagent, monkeypatch):
+    """A clock only the pauses move: three attempts fit in three seconds with a second between them."""
+    now = [0.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+    monkeypatch.setattr(sandbox_client, "time", clock)
+    monkeypatch.setattr(sandbox_client, "ABORTED_PAUSE_SECONDS", (1, 1))
+    kagent.behaviour["CreateSandbox"] = aborting(grpc.StatusCode.ABORTED)
+    with client(kagent) as sandboxes, pytest.raises(KagentError, match="ABORTED"):
+        create(sandboxes, within=3)
+    assert len(kagent.calls) == 3
