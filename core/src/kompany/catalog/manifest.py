@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, field_validator
 
+from kompany.storage.text import NO_NUL
+
 SCHEMA = 1
 
 EXTENSION_NAME = re.compile(r"[a-z][a-z0-9-]{0,62}")
@@ -27,8 +29,6 @@ HEADER_PREFIX = r"^[\x20-\x7e]{0,64}$"
 # Only a digest names an image: a tag can be moved to other content after the manifest is approved (as kagent requires).
 IMAGE = r"^[^\s@]+@sha256:[a-f0-9]{64}$"
 ENV_NAME = r"^[A-Z_][A-Z0-9_]{0,127}$"
-# Postgres cannot store a NUL in text.
-NO_NUL = r"^[^\x00]*$"
 
 MAX_ORIGIN_LENGTH = 2048
 MAX_IMAGE_LENGTH = 1024

@@ -563,3 +563,49 @@ tool_call = Table(
         "tool_call_caps", "organization_id", "extension", "tool", "called_at", postgresql_where=text("admitted")
     ),
 )
+
+# Mirrors the migration; the triggers that let these tables only grow live there.
+model_price = Table(
+    "model_price",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("model", Text, nullable=False),
+    Column("currency", Text, nullable=False),
+    Column("above_input_tokens", Integer, nullable=False),
+    Column("input", Numeric(12, 6), nullable=False),
+    Column("output", Numeric(12, 6), nullable=False),
+    Column("cache_read", Numeric(12, 6)),
+    Column("cache_write", Numeric(12, 6)),
+    Column("source", Text, nullable=False),
+    Column("valid_from", DateTime(timezone=True), nullable=False),
+    Column("added_by", Uuid, ForeignKey(account.c.id), nullable=False),
+    Column("added_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("model ~ '^[!-~]{1,200}$'"),
+    CheckConstraint("currency ~ '^[A-Z]{3}$'"),
+    CheckConstraint("above_input_tokens BETWEEN 0 AND 1000000000"),
+    CheckConstraint("input BETWEEN 0 AND 100000"),
+    CheckConstraint("output BETWEEN 0 AND 100000"),
+    CheckConstraint("cache_read BETWEEN 0 AND 100000"),
+    CheckConstraint("cache_write BETWEEN 0 AND 100000"),
+    CheckConstraint("char_length(source) BETWEEN 1 AND 500"),
+    UniqueConstraint("model", "above_input_tokens", "valid_from"),
+)
+
+exchange_rate = Table(
+    "exchange_rate",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("base", Text, nullable=False),
+    Column("quote", Text, nullable=False),
+    Column("rate", Numeric(15, 8), nullable=False),
+    Column("source", Text, nullable=False),
+    Column("valid_from", DateTime(timezone=True), nullable=False),
+    Column("added_by", Uuid, ForeignKey(account.c.id), nullable=False),
+    Column("added_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("base ~ '^[A-Z]{3}$'"),
+    CheckConstraint("quote ~ '^[A-Z]{3}$'"),
+    CheckConstraint("rate > 0 AND rate <= 1000000"),
+    CheckConstraint("char_length(source) BETWEEN 1 AND 500"),
+    CheckConstraint("base <> quote"),
+    UniqueConstraint("base", "quote", "valid_from"),
+)

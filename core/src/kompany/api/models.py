@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from kompany.catalog import ExtensionManifest
 from kompany.org import Statute
+from kompany.storage.text import NO_NUL
 
 # Bounds that protect the hashing and the storage from oversized input; the access layer owns the real rules.
 MAX_EMAIL_LENGTH = 320
@@ -13,8 +14,6 @@ MAX_LOGIN_PASSWORD_LENGTH = 1024
 # The same limits as the database: the name of an organization and the reason of a version.
 MAX_ORGANIZATION_NAME_LENGTH = 120
 MAX_REASON_LENGTH = 1000
-# Postgres cannot store a NUL in text.
-NO_NUL = r"^[^\x00]*$"
 
 
 class Request(BaseModel):
