@@ -46,6 +46,27 @@ def test_a_valid_token_passes(verifier, issuer):
     verifier.verify(issuer.token())
 
 
+def test_a_token_signed_with_es384_passes(tmp_path):
+    issuer = Issuer(algorithm="ES384")
+    server = JwksServer(tmp_path, issuer.jwks)
+    try:
+        verifier_of(server).verify(issuer.token())
+        refused(verifier_of(server), Issuer(algorithm="ES384").token())
+    finally:
+        server.stop()
+
+
+def test_both_algorithms_pass_while_an_issuer_moves_from_one_to_the_other(tmp_path, issuer):
+    newer = Issuer("key-2", algorithm="ES384")
+    server = JwksServer(tmp_path, {"keys": issuer.jwks["keys"] + newer.jwks["keys"]})
+    try:
+        verifier = verifier_of(server)
+        verifier.verify(issuer.token())
+        verifier.verify(newer.token())
+    finally:
+        server.stop()
+
+
 def test_an_audience_list_that_holds_ours_passes(verifier, issuer):
     verifier.verify(issuer.token(aud=["other", AUDIENCE]))
     verifier.verify(issuer.token(aud=AUDIENCE))
@@ -79,8 +100,15 @@ def test_a_token_signed_with_a_shared_secret_is_refused(verifier, issuer):
     refused(verifier, issuer.token(key="x" * 32, algorithm="HS256"))
 
 
-def test_a_token_of_another_algorithm_is_refused_before_any_key_is_fetched(verifier, issuer, jwks):
-    refused(verifier, issuer.token(key=rsa.generate_private_key(65537, 2048), algorithm="RS256"))
+@pytest.mark.parametrize(
+    "algorithm, make_key",
+    [
+        ("RS256", lambda: rsa.generate_private_key(65537, 2048)),
+        ("ES512", lambda: ec.generate_private_key(ec.SECP521R1())),
+    ],
+)
+def test_a_token_of_another_algorithm_is_refused_before_any_key_is_fetched(verifier, issuer, jwks, algorithm, make_key):
+    refused(verifier, issuer.token(key=make_key(), algorithm=algorithm))
     assert jwks.requests == 0
 
 
@@ -119,11 +147,12 @@ def test_garbage_is_refused(verifier, token):
     refused(verifier, token)
 
 
-def test_a_key_of_another_algorithm_in_the_set_is_refused(tmp_path, issuer):
-    other = jwt.algorithms.ECAlgorithm.to_jwk(ec.generate_private_key(ec.SECP384R1()).public_key(), as_dict=True)
-    server = JwksServer(tmp_path, {"keys": [other | {"kid": issuer.key_id, "use": "sig"}]})
+@pytest.mark.parametrize("signed, published", [("ES256", "ES384"), ("ES384", "ES256")])
+def test_a_token_whose_key_is_of_the_other_algorithm_is_refused(tmp_path, signed, published):
+    server = JwksServer(tmp_path, Issuer(algorithm=published).jwks)
     try:
-        refused(verifier_of(server), issuer.token())
+        error = refused(verifier_of(server), Issuer(algorithm=signed).token())
+        assert str(error) == f"the key of the token is not an {signed} key"
     finally:
         server.stop()
 

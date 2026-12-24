@@ -25,21 +25,23 @@ from kompany.mcp import KeysUnavailable, TokenError
 ISSUER = "https://idp.test"
 AUDIENCE = "kompany-core"
 KEY_ID = "key-1"
+CURVES = {"ES256": ec.SECP256R1, "ES384": ec.SECP384R1}
 
 
 class Issuer:
     """A signing key, the set that publishes it, and a factory of tokens."""
 
-    def __init__(self, key_id: str = KEY_ID) -> None:
+    def __init__(self, key_id: str = KEY_ID, algorithm: str = "ES256") -> None:
         self.key_id = key_id
-        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.algorithm = algorithm
+        self.key = ec.generate_private_key(CURVES[algorithm]())
 
     @property
     def jwks(self) -> dict:
         public = jwt.algorithms.ECAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
-        return {"keys": [public | {"kid": self.key_id, "use": "sig", "alg": "ES256"}]}
+        return {"keys": [public | {"kid": self.key_id, "use": "sig", "alg": self.algorithm}]}
 
-    def token(self, *, key=None, algorithm: str = "ES256", headers: dict | None = None, **claims) -> str:
+    def token(self, *, key=None, algorithm: str | None = None, headers: dict | None = None, **claims) -> str:
         """A valid token; a claim given as `None` is left out, any other replaces the default."""
         now = int(time.time())
         every = {
@@ -50,7 +52,7 @@ class Issuer:
         return jwt.encode(
             {name: value for name, value in every.items() if value is not None},
             self.key if key is None else key,
-            algorithm=algorithm,
+            algorithm=algorithm or self.algorithm,
             headers={name: value for name, value in header.items() if value is not None},
         )
 
