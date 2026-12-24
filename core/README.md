@@ -133,7 +133,7 @@ origins and applies the limits at every call. `KOMPANY_EXTENSION_MAX_TIMEOUT` mu
 `KOMPANY_KAGENT_MCP_TIMEOUT` (5 to prepare the sandbox, 1 to start the process and read its answer, 1 to answer), or the
 process does not start. `api` and `runs` read none of the variables that are only `mcp`'s. The HTTP layer refuses, before the body is
 read, any path but `/mcp` (404 `not_found`), any method but POST (405 `method_not_allowed`), a missing, repeated or
-malformed `Authorization: Bearer` header or a token that is not valid (401 `unauthenticated`: ES256, the issuer, the
+malformed `Authorization: Bearer` header or a token that is not valid (401 `unauthenticated`: ES256 or ES384, the issuer, the
 audience, the expiry), and answers 503 `keys_unavailable` when the keys of the issuer cannot be read; a body over
 524288 bytes is 413. Everything else is an MCP answer. Who calls is asked of kagent again at every request (a gRPC
 call with the same token), so a deleted session stops passing at once; when that cannot be known, `tools/list` is a

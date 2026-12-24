@@ -274,3 +274,15 @@ il processo usa solo `ResolveAgentIdentity`.
 Con la nota dell'ADR 0005 sull'esecutore (Sossio, «Accetto, procedi») il processo `mcp` legge anche i `SandboxTemplate`. Il
 vincolo 5 diventa: **nessun segreto verso kagent e nessun permesso su Kubernetes; di kagent il processo usa solo identità,
 sandbox, processi, file e lettura delle policy di uscita e dei modelli delle sandbox.** Il perché è in quella nota.
+
+### 2026-12-24: anche i token firmati con ES384
+
+Decisione di Sossio, il 2026-12-24: «sì aggiungi ES384». Il core accetta i JWT firmati con ES256 **o ES384**, dove questo ADR e
+l'ADR 0001 nominano solo ES256.
+
+- **Perché:** da kagent 1.1 le installazioni nuove firmano con ES384. Con il solo ES256 `kompany mcp` rifiuterebbe ogni richiesta.
+- **Restano ammessi entrambi:** chi aggiorna tiene la chiave ES256 finché non la ruota, e durante la rotazione l'IdP pubblica
+  tutte e due le chiavi.
+- **L'algoritmo del token deve essere quello della chiave che nomina.** Tutti gli altri restano rifiutati prima di scaricare le
+  chiavi, compreso RS256, che l'installazione di kagent permette di scegliere: nessuno lo ha chiesto.
+- **Letto nei sorgenti di kagent `v1.1.1`, non provato** su un kagent vero.

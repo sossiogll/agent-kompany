@@ -6,7 +6,9 @@ import ssl
 
 import jwt
 
-ALGORITHM = "ES256"
+# What the installer of kagent signs with: ES256 up to 1.0, ES384 from 1.1. An installation that upgrades keeps its key,
+# and publishes both while it moves from one to the other.
+ALGORITHMS = ("ES256", "ES384")
 # kagent's own limit on a token: a longer one is not one of its, and is not parsed.
 MAX_TOKEN_LENGTH = 131072
 # Clocks of the IdP and of the core differ a little.
@@ -62,16 +64,17 @@ class TokenVerifier:
             raise TokenError("the token is too long")
         try:
             header = jwt.get_unverified_header(token)
-            key_id = header.get("kid")
-            if header.get("alg") != ALGORITHM or not isinstance(key_id, str) or not key_id:
-                raise TokenError(f"the token must name its key and be signed with {ALGORITHM}")
+            algorithm, key_id = header.get("alg"), header.get("kid")
+            if algorithm not in ALGORITHMS or not isinstance(key_id, str) or not key_id:
+                raise TokenError(f"the token must name its key and be signed with {' or '.join(ALGORITHMS)}")
             key = self._key(key_id)
-            if key.algorithm_name != ALGORITHM:
-                raise TokenError(f"the key of the token is not an {ALGORITHM} key")
+            # The key says how it signs, not the token.
+            if key.algorithm_name != algorithm:
+                raise TokenError(f"the key of the token is not an {algorithm} key")
             jwt.decode(
                 token,
                 key,
-                algorithms=[ALGORITHM],
+                algorithms=[algorithm],
                 issuer=self._issuer,
                 audience=self._audience,
                 leeway=LEEWAY_SECONDS,
