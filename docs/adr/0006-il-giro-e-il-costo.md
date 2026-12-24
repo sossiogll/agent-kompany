@@ -1,6 +1,6 @@
 # ADR 0006 — Il giro e il suo costo
 
-- **Stato:** proposto il 2026-12-24, in attesa di decisione
+- **Stato:** accettato il 2026-12-24 (proposto lo stesso giorno)
 - **Decide:** @sossiogll
 
 ## Contesto
@@ -192,7 +192,13 @@ vede prima di partire. Un totale che contiene costi sconosciuti o parziali si mo
 
 ## Decisione
 
-In attesa di Sossio.
+Accettato da Sossio il 2026-12-24: «Accetto», alla domanda se accettava l'ADR con le tre risposte raccomandate. Quindi:
+
+- **al limite si fermano anche i giri in corso,** e si riprendono quando il limite si alza;
+- **il mese è quello di calendario,** nel fuso dichiarato;
+- **`tool_call`, risultati e consumi non si cancellano da soli** per ora; la conservazione si riprende con i volumi veri.
+
+Non copre il permesso per le verifiche del 3.1a, che usano un modello vero e si chiedono a parte.
 
 ## Conseguenze
 
@@ -225,7 +231,4 @@ In attesa di Sossio.
 
 ## Domande aperte
 
-1. **Al limite si fermano anche i giri in corso?** Raccomandato: sì, con «Riprendi».
-2. **Mese di calendario o ultimi 30 giorni?** Raccomandato: calendario.
-3. **Quanto si tengono** `tool_call`, risultati e consumi? Raccomandato: nessuna cancellazione automatica per ora, e si decide
-   con i volumi veri.
+Nessuna. Le tre della proposta sono risolte in «Decisione».

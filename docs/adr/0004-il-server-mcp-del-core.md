@@ -286,3 +286,14 @@ l'ADR 0001 nominano solo ES256.
 - **L'algoritmo del token deve essere quello della chiave che nomina.** Tutti gli altri restano rifiutati prima di scaricare le
   chiavi, compreso RS256, che l'installazione di kagent permette di scegliere: nessuno lo ha chiesto.
 - **Letto nei sorgenti di kagent `v1.1.1`, non provato** su un kagent vero.
+
+### 2026-12-24: l'ammissione guarda il giro
+
+Con l'ADR 0006 (Sossio, «Accetto»):
+
+- **Una chiamata di una sessione senza un giro in corso è rifiutata** con `run_not_active`. Il perché: annullare un agente chiede
+  tempo, mentre il rifiuto vale subito.
+- **`tool_call` aggiunge l'id del giro.** Le righe non si cancellano da sole per ora: era la domanda aperta sulla conservazione.
+- **L'approvazione registrata nel core** segue il disegno di questo ADR e si realizza nel passo 3.1f.
+
+Vale dal codice di quei passi: fino ad allora l'ammissione resta com'è e le azioni di classe `approval` si rifiutano.
