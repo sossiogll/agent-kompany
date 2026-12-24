@@ -18,7 +18,7 @@ from sqlalchemy import Connection, Select, and_, func, insert, or_, select, text
 from kompany import ledger
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
 from kompany.org.organization import require_organization
-from kompany.storage.tables import agent_revision, policy_deployment
+from kompany.storage.tables import agent_revision, extension_revision, policy_deployment
 
 PENDING = "pending"
 APPLYING = "applying"
@@ -68,6 +68,16 @@ class RecordedRevision:
     kagent_name: str
     revision: str
     tools: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
+class RecordedExtension:
+    """The revision of a template at which the tools of a version of an extension were checked."""
+
+    extension: str
+    version: str
+    kagent_name: str
+    revision: str
 
 
 DEPLOYMENT_FIELDS = tuple(Deployment.__dataclass_fields__)
@@ -223,9 +233,15 @@ def reject(connection: Connection, organization_id: UUID, version: int, code: st
 
 
 def put_in_force(
-    connection: Connection, organization_id: UUID, version: int, revisions: list[RecordedRevision], now: datetime
+    connection: Connection,
+    organization_id: UUID,
+    version: int,
+    revisions: list[RecordedRevision],
+    extensions: list[RecordedExtension],
+    now: datetime,
 ) -> bool:
-    """Bring an applying version into force, replacing the one that was, and record what kagent prepared for it.
+    """Bring an applying version into force, replacing the one that was, and record what kagent prepared for its agents
+    and the revisions its extensions were checked at.
 
     Nothing else is written when the version is no longer applying: a newer approval got there first.
     """
@@ -263,6 +279,22 @@ def put_in_force(
                     "recorded_at": now,
                 }
                 for recorded in revisions
+            ],
+        )
+    if extensions:
+        connection.execute(
+            insert(extension_revision),
+            [
+                {
+                    "organization_id": organization_id,
+                    "version": version,
+                    "extension": recorded.extension,
+                    "extension_version": recorded.version,
+                    "kagent_name": recorded.kagent_name,
+                    "revision": recorded.revision,
+                    "recorded_at": now,
+                }
+                for recorded in extensions
             ],
         )
     ledger.append(

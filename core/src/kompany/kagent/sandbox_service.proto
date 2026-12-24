@@ -1,0 +1,66 @@
+// Copied from kagent v1.0.2 and trimmed to what the core calls: proto/kagent/api/v1/sandboxes.proto, with
+// ResourceReference from common.proto and RuntimeState from runtime.proto. The buf.validate options are left out.
+
+syntax = "proto3";
+
+package kagent.api.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1;apiv1";
+
+// SandboxService owns standalone scratch environments. Execution uses the upstream ateenv.v1alpha ProcessService and
+// FileSystemService on the same apiserver, with kagent-sandbox-id metadata.
+// Lifecycle mutations execute inline. CreateSandbox retries must keep the same request_id and input.
+service SandboxService {
+  rpc CreateSandbox(CreateSandboxRequest) returns (CreateSandboxResponse);
+  rpc DeleteSandbox(DeleteSandboxRequest) returns (DeleteSandboxResponse);
+}
+
+// RuntimeState is shared by Sessions and Sandboxes.
+enum RuntimeState {
+  RUNTIME_STATE_UNSPECIFIED = 0;
+  RUNTIME_STATE_CREATING = 1;
+  RUNTIME_STATE_READY = 2;
+  RUNTIME_STATE_SUSPENDED = 3;
+  RUNTIME_STATE_FAILED = 4;
+  RUNTIME_STATE_DELETING = 5;
+  RUNTIME_STATE_DELETED = 6;
+}
+
+message ResourceReference {
+  string namespace = 1;
+  string name = 2;
+}
+
+// The fields `operation` (6) and `failure` (7) are left out, their types being in what is not copied: a reader ignores
+// the fields it does not know.
+message Sandbox {
+  string id = 1;
+  string creator = 2;
+  ResourceReference sandbox_template = 3;
+  string prepared_revision = 4;
+  RuntimeState state = 5;
+  string name = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+  google.protobuf.Timestamp expires_at = 11;
+}
+
+message CreateSandboxRequest {
+  ResourceReference sandbox_template = 1;
+  string request_id = 2;
+  string name = 3;
+  // Omission uses the operator's default. Lifetime is not extended by activity.
+  google.protobuf.Duration ttl = 4;
+}
+message CreateSandboxResponse {
+  Sandbox sandbox = 1;
+}
+message DeleteSandboxRequest {
+  string sandbox_id = 1;
+}
+message DeleteSandboxResponse {
+  Sandbox sandbox = 1;
+}

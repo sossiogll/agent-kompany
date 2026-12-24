@@ -509,7 +509,7 @@ def move(engine, function, *args):
 
 def put_in_force(engine, org, version, revisions=(REVISION,)):
     assert move(engine, deployments.start, org, version, NOW)
-    assert move(engine, deployments.put_in_force, org, version, list(revisions), NOW)
+    assert move(engine, deployments.put_in_force, org, version, list(revisions), [], NOW)
 
 
 def reject(engine, org, version):

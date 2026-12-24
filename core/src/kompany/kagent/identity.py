@@ -9,14 +9,12 @@ from typing import Protocol, Self
 import grpc
 
 from kompany.kagent.agent_identity_pb2 import ResolveAgentIdentityRequest, ResolveAgentIdentityResponse
+from kompany.kagent.channel import answered, open_channel
 from kompany.kagent.errors import KagentError, KagentErrorCode
 
 METHOD = "/kagent.api.v1.AgentIdentityService/ResolveAgentIdentity"
 # What kagent says when it does not know the token: it never signed it, it has expired, or the session or the Agent is gone.
 UNKNOWN_STATUSES = frozenset({grpc.StatusCode.UNAUTHENTICATED, grpc.StatusCode.PERMISSION_DENIED, grpc.StatusCode.NOT_FOUND})
-# By default a channel may wait up to two minutes before it tries again after kagent was down; a restart of kagent
-# would then fail every request for as long.
-MAX_RECONNECT_BACKOFF_MS = 5000
 
 
 @dataclass(frozen=True)
@@ -42,7 +40,7 @@ class GrpcAgentIdentities:
 
     def __init__(self, address: str, timeout: float) -> None:
         self._timeout = timeout
-        self._channel = grpc.insecure_channel(address, options=[("grpc.max_reconnect_backoff_ms", MAX_RECONNECT_BACKOFF_MS)])
+        self._channel = open_channel(address)
         self._resolve = self._channel.unary_unary(
             METHOD,
             request_serializer=ResolveAgentIdentityRequest.SerializeToString,
@@ -66,8 +64,8 @@ class GrpcAgentIdentities:
         except grpc.RpcError as error:
             status = error.code()
             code = KagentErrorCode.UNKNOWN_IDENTITY if status in UNKNOWN_STATUSES else KagentErrorCode.UNREACHABLE
-            # Not chained and described by the status name only: the error carries kagent's details.
-            raise KagentError(code, f"kagent answered {status.name}") from None
+            # Not chained: the error carries kagent's details.
+            raise KagentError(code, answered(status)) from None
         agent = response.agent
         resolved = ResolvedAgent(agent.namespace, agent.name, response.session_id, response.runtime_revision)
         if not all((resolved.namespace, resolved.name, resolved.session_id, resolved.revision)):

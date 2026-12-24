@@ -24,7 +24,7 @@ from kompany.config import (
     load_mcp_settings,
     load_settings,
 )
-from kompany.kagent import GrpcAgentIdentities, HttpKagent, KagentError, require_closed
+from kompany.kagent import GrpcAgentIdentities, GrpcSandboxes, HttpKagent, KagentError, require_closed
 from kompany.mcp import NoExecutor, TokenVerifier, create_mcp_app
 from kompany.runs import run
 from kompany.storage.engine import create_engine
@@ -60,15 +60,20 @@ def _apply_statutes(kagent_settings: KagentSettings, engine: Engine) -> None:
     stop = threading.Event()
     handlers = {number: signal.signal(number, lambda *_: stop.set()) for number in (signal.SIGTERM, signal.SIGINT)}
     try:
-        with HttpKagent(
-            kagent_settings.api_url,
-            kagent_settings.namespace,
-            kagent_settings.token_file,
-            kagent_settings.ca_file,
-            KAGENT_REQUEST_TIMEOUT,
-        ) as kagent:
+        with (
+            HttpKagent(
+                kagent_settings.api_url,
+                kagent_settings.namespace,
+                kagent_settings.token_file,
+                kagent_settings.ca_file,
+                KAGENT_REQUEST_TIMEOUT,
+            ) as kagent,
+            GrpcSandboxes(
+                kagent_settings.grpc_address, kagent_settings.namespace, kagent_settings.grpc_timeout
+            ) as sandboxes,
+        ):
             door = partial(require_closed, kagent_settings.grpc_address, kagent_settings.grpc_timeout)
-            run(engine, kagent, kagent_settings, door, stop)
+            run(engine, kagent, sandboxes, kagent_settings, door, stop)
     finally:
         for number, handler in handlers.items():
             signal.signal(number, handler)

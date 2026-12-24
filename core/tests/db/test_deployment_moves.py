@@ -56,7 +56,7 @@ def applying(engine, org, owner, document=None, now=NOW) -> int:
 
 def in_force(engine, org, owner, document=None, now=NOW) -> int:
     version = applying(engine, org, owner, document, now)
-    assert move(engine, deployments.put_in_force, org, version, [revision()], now)
+    assert move(engine, deployments.put_in_force, org, version, [revision()], [], now)
     return version
 
 
@@ -174,7 +174,7 @@ def test_a_superseded_deployment_cannot_be_postponed_rejected_or_put_in_force(en
     new = approve_next(engine, org, owner, rich())
     assert not move(engine, deployments.postpone, org, old, NOW, LATER)
     assert not move(engine, deployments.reject, org, old, "kagent_refused", "no", NOW)
-    assert not move(engine, deployments.put_in_force, org, old, [revision()], NOW)
+    assert not move(engine, deployments.put_in_force, org, old, [revision()], [], NOW)
     assert [(v, state_of(engine, org, v)) for v in (old, new)] == [(old, "superseded"), (new, "pending")]
     assert policy_kinds(engine) == ["org.policy_approved", "org.policy_approved"]
     assert rows(engine, "SELECT count(*) FROM kompany.agent_revision") == [(0,)]
@@ -215,7 +215,7 @@ def test_put_in_force_records_the_revisions_and_says_so_in_the_ledger(engine, or
         revision("dev", "plan", free=("a.b",), approval=("c.d",)),
         revision("dev", "build", name="ka-fffffffffffffffffff0", free=()),
     ]
-    assert move(engine, deployments.put_in_force, org, version, recorded, LATER)
+    assert move(engine, deployments.put_in_force, org, version, recorded, [], LATER)
     found = read(engine, org, version)
     assert (found.state, found.in_force_at, found.updated_at) == ("in_force", LATER, LATER)
     assert rows(
@@ -232,9 +232,26 @@ def test_put_in_force_records_the_revisions_and_says_so_in_the_ledger(engine, or
     )
 
 
+def test_put_in_force_records_the_revisions_the_extensions_were_checked_at(engine, org, owner):
+    version = applying(engine, org, owner)
+    checked = [deployments.RecordedExtension("github", "1.2.0", NAME, "r7")]
+    assert move(engine, deployments.put_in_force, org, version, [], checked, LATER)
+    assert rows(
+        engine,
+        "SELECT version, extension, extension_version, kagent_name, revision, recorded_at FROM kompany.extension_revision",
+    ) == [(version, "github", "1.2.0", NAME, "r7", LATER)]
+
+
+def test_a_version_that_is_not_applying_records_no_revision_of_an_extension(engine, org, owner):
+    version = approve_next(engine, org, owner)
+    checked = [deployments.RecordedExtension("github", "1.2.0", NAME, "r7")]
+    assert not move(engine, deployments.put_in_force, org, version, [], checked, LATER)
+    assert rows(engine, "SELECT count(*) FROM kompany.extension_revision") == [(0,)]
+
+
 def test_a_version_in_force_with_no_agents_records_none(engine, org, owner):
     version = applying(engine, org, owner)
-    assert move(engine, deployments.put_in_force, org, version, [], NOW)
+    assert move(engine, deployments.put_in_force, org, version, [], [], NOW)
     assert rows(engine, "SELECT count(*) FROM kompany.agent_revision") == [(0,)]
     assert events(engine)[-1][1]["agents"] == 0
 
@@ -243,7 +260,7 @@ def test_putting_a_version_in_force_supersedes_the_one_that_was(engine, org, own
     first = in_force(engine, org, owner)
     second = applying(engine, org, owner, rich(), LATER)
     assert state_of(engine, org, first) == "in_force"
-    assert move(engine, deployments.put_in_force, org, second, [revision()], LATER)
+    assert move(engine, deployments.put_in_force, org, second, [revision()], [], LATER)
     assert (state_of(engine, org, first), state_of(engine, org, second)) == ("superseded", "in_force")
     assert read(engine, org, first).in_force_at == NOW
     assert rows(engine, "SELECT version FROM kompany.agent_revision ORDER BY version") == [(first,), (second,)]
@@ -261,7 +278,7 @@ def test_a_version_that_cannot_be_put_in_force_writes_nothing_else(engine, org, 
     first = in_force(engine, org, owner)
     pending = approve_next(engine, org, owner, rich(), LATER)
     before = (policy_kinds(engine), rows(engine, "SELECT count(*) FROM kompany.agent_revision"))
-    assert not move(engine, deployments.put_in_force, org, pending, [revision(name="ka-fffffffffffffffffff0")], LATER)
+    assert not move(engine, deployments.put_in_force, org, pending, [revision(name="ka-fffffffffffffffffff0")], [], LATER)
     assert (policy_kinds(engine), rows(engine, "SELECT count(*) FROM kompany.agent_revision")) == before
     assert (state_of(engine, org, first), state_of(engine, org, pending)) == ("in_force", "pending")
 
@@ -388,7 +405,7 @@ def test_the_recorded_revisions_come_sorted_by_agent_and_phase(engine, org, owne
         revision("boss", "plan", name="ka-fffffffffffffffffff0"),
         revision("dev", "build", name="ka-eeeeeeeeeeeeeeeeeee0"),
     ]
-    assert move(engine, deployments.put_in_force, org, version, recorded, NOW)
+    assert move(engine, deployments.put_in_force, org, version, recorded, [], NOW)
     with engine.connect() as connection:
         found = recorded_revisions(connection, org, version)
     assert [(each.agent_id, each.phase_id) for each in found] == [("boss", "plan"), ("dev", "build"), ("dev", "plan")]

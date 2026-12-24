@@ -6,6 +6,7 @@ from datetime import timedelta
 import pytest
 from support import NOW, approve_next, minimal_with, rows
 from support_kagent import AGENT, SETTINGS, FakeKagent, closed
+from support_sandboxes import FakeSandboxes
 
 from kompany.org import create_organization, deployments
 from kompany.runs import run
@@ -35,7 +36,7 @@ class Running:
 
     def _run(self, engine, kagent, clock, sweep_interval) -> None:
         try:
-            run(engine, kagent, SETTINGS, closed, self.stop, clock, sweep_interval, STOP_CHECK)
+            run(engine, kagent, FakeSandboxes(), SETTINGS, closed, self.stop, clock, sweep_interval, STOP_CHECK)
         except BaseException as error:
             self.errors.append(error)
 
@@ -68,13 +69,13 @@ def listeners(engine) -> int:
     return rows(engine, "SELECT count(*) FROM pg_stat_activity WHERE query LIKE 'LISTEN %'")[0][0]
 
 
-def organizations(engine, owner, count, first_at=NOW) -> list:
+def organizations(engine, owner, count, first_at=NOW, document=None) -> list:
     """`count` organizations, each with a version approved, the first of them the oldest."""
     found = []
     for number in range(count):
         with engine.begin() as connection:
             found.append(create_organization(connection, f"Org {number}", NOW))
-        approve_next(engine, found[-1], owner, minimal_with(), first_at + timedelta(seconds=number))
+        approve_next(engine, found[-1], owner, document or minimal_with(), first_at + timedelta(seconds=number))
     return found
 
 
@@ -197,8 +198,13 @@ def test_a_stop_request_ends_the_worker_between_two_sweeps_and_frees_what_it_hel
     assert claim_organization(sessions(), org)
 
 
-def test_a_stop_request_during_an_attempt_lets_it_finish_and_starts_no_other(engine, catalog, owner):
-    first, second = organizations(engine, owner, 2)
+@pytest.mark.parametrize(
+    ("document", "left"),
+    [(minimal_with(extensions={}, actions={}), "in_force"), (minimal_with(), "applying")],
+    ids=["nothing to check", "an extension still to check"],
+)
+def test_a_stop_request_during_an_attempt_ends_it_before_a_check_and_starts_no_other(engine, catalog, owner, document, left):
+    first, second = organizations(engine, owner, 2, document=document)
     stopping = threading.Event()
 
     class Interrupted(FakeKagent):
@@ -211,7 +217,7 @@ def test_a_stop_request_during_an_attempt_lets_it_finish_and_starts_no_other(eng
         worker.stop.set()
         worker.thread.join(5)
         assert not worker.thread.is_alive()
-    assert (states(engine)[first], states(engine)[second]) == ("in_force", "pending")
+    assert (states(engine)[first], states(engine)[second]) == (left, "pending")
 
 
 def test_each_outcome_is_logged_with_the_deployment_and_nothing_else(engine, org, owner, caplog):

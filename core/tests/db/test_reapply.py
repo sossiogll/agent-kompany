@@ -29,7 +29,7 @@ def reapply(engine, org, owner, base_version, reason="after the update of kagent
 def put_in_force(engine, org, version):
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, NOW)
-        assert deployments.put_in_force(connection, org, version, [], NOW)
+        assert deployments.put_in_force(connection, org, version, [], [], NOW)
 
 
 def state(engine, org, version) -> str:

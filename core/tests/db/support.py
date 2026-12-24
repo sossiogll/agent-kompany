@@ -169,7 +169,7 @@ def record(engine, org, version, free=EVERY, approval=(), revision="r1", agent_i
         assert deployments.start(connection, org, version, NOW)
         tools = {"free": list(free), "approval": list(approval)}
         recorded = deployments.RecordedRevision(agent_id, "plan", NAME, revision, tools)
-        assert deployments.put_in_force(connection, org, version, [recorded], NOW)
+        assert deployments.put_in_force(connection, org, version, [recorded], [], NOW)
 
 
 def register_notes(engine, version="1.0.0", schema=NOTE, description="Write a note"):

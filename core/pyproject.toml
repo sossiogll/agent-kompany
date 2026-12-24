@@ -35,7 +35,7 @@ kompany = "kompany.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"kompany.kagent" = ["agent_identity.proto"]
+"kompany.kagent" = ["agent_identity.proto", "guest.proto", "sandbox_service.proto"]
 "kompany.storage" = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]

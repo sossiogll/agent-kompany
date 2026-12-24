@@ -1,11 +1,13 @@
 """Applying an approved version: write its Agents, and the sandbox templates and egress policies of its extensions, to
-kagent, wait until kagent has prepared them, put it in force.
+kagent, wait until kagent has prepared them, check in a sandbox that each extension offers the tools approved, put it in
+force.
 
 A failure is either definitive (kagent refuses an object, a condition says the spec cannot work, the tools cannot be
-limited, an origin is not allowed, kagent's API is open) and the version is rejected until the owner asks again, or it
-is only that kagent cannot be reached and the attempt is postponed. Nothing is rolled back when a version is rejected:
-the statute in force keeps the revisions it recorded, an Agent whose spec changed is simply prepared again the next
-time, and the templates of a version that did not come stay until a later one is in force and does not use them.
+limited, an origin is not allowed, kagent's API is open, an extension fails its check) and the version is rejected until
+the owner asks again, or it is only that kagent cannot be reached and the attempt is postponed. Nothing is rolled back
+when a version is rejected: the statute in force keeps the revisions it recorded, an Agent whose spec changed is simply
+prepared again the next time, and the templates of a version that did not come stay until a later one is in force and
+does not use them.
 """
 import logging
 import math
@@ -20,7 +22,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine
 
-from kompany.catalog import CatalogError, check_origin, get_version
+from kompany.catalog import CatalogError, ExtensionVersion, check_origin, get_version
 from kompany.catalog import ErrorCode as CatalogCode
 from kompany.config import ExtensionSettings, KagentSettings, internal_origin_service
 from kompany.kagent import (
@@ -30,12 +32,14 @@ from kompany.kagent import (
     KagentErrorCode,
     ObjectKind,
     ObjectState,
+    Sandboxes,
     TemplateSpec,
     render,
     render_policy,
     render_template,
 )
 from kompany.org import approved_version, deployments
+from kompany.runs.check import check_extension
 from kompany.runs.desired import (
     AGENT_ANNOTATION,
     EXTENSION_ANNOTATION,
@@ -45,6 +49,7 @@ from kompany.runs.desired import (
     desired_templates,
     selector,
 )
+from kompany.runs.rejection import DeploymentCode, Rejection
 
 logger = logging.getLogger(__name__)
 
@@ -81,26 +86,12 @@ class Result(StrEnum):
     INTERRUPTED = "interrupted"
 
 
-class DeploymentCode(StrEnum):
-    """Why a version was rejected, besides what kagent itself answers (`kagent_refused`, `kagent_open`, `kagent_unreachable`, an origin code)."""
-
-    WARNING = "kagent_warning"
-    NOT_READY = "kagent_not_ready"
-    EGRESS = "egress_refused"
-
-
 @dataclass(frozen=True)
 class Outcome:
     """What an attempt came to; `code` says why when it was rejected."""
 
     result: Result
     code: str | None = None
-
-
-class _Rejection(Exception):
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 class _Superseded(Exception):
@@ -122,6 +113,7 @@ def backoff(attempts: int, uniform: Callable[[float, float], float] = random.uni
 def apply_version(
     engine: Engine,
     kagent: Kagent,
+    sandboxes: Sandboxes,
     settings: KagentSettings,
     require_closed: Callable[[], None],
     organization_id: UUID,
@@ -145,11 +137,12 @@ def apply_version(
         states = _prepare(
             engine, kagent, settings, require_closed, organization_id, version, agents, templates, now_fn, stopping
         )
+        extensions = _check_extensions(engine, sandboxes, organization_id, version, templates, pinned, stopping)
     except _Superseded:
         return Outcome(Result.SUPERSEDED)
     except _Interrupted:
         return Outcome(Result.INTERRUPTED)
-    except _Rejection as rejection:
+    except Rejection as rejection:
         return _reject(engine, organization_id, version, rejection.code, str(rejection), now_fn)
     except KagentError as error:
         if error.code in DEFINITIVE:
@@ -157,7 +150,7 @@ def apply_version(
         return _retry_later(engine, organization_id, version, error, now_fn, uniform)
     revisions = [_recorded(spec, states[spec.name]) for spec in agents]
     with engine.begin() as connection:
-        if not deployments.put_in_force(connection, organization_id, version, revisions, now_fn()):
+        if not deployments.put_in_force(connection, organization_id, version, revisions, extensions, now_fn()):
             return Outcome(Result.SUPERSEDED)
     _remove_unused(kagent, organization_id, version, templates)
     return Outcome(Result.IN_FORCE)
@@ -211,6 +204,26 @@ def _prepare(
     return states
 
 
+def _check_extensions(
+    engine: Engine,
+    sandboxes: Sandboxes,
+    organization_id: UUID,
+    version: int,
+    templates: list[TemplateSpec],
+    pinned: list[ExtensionVersion],
+    stopping: Callable[[], bool],
+) -> list[deployments.RecordedExtension]:
+    """Check the extensions one after the other, in the order of their templates, and return what was checked."""
+    versions = {found.extension: found for found in pinned}
+    checked = []
+    for template in templates:
+        _require_wanted(engine, organization_id, version, stopping)
+        found = versions[template.annotations[EXTENSION_ANNOTATION]]
+        revision = check_extension(sandboxes, template, found)
+        checked.append(deployments.RecordedExtension(found.extension, found.version, template.name, revision))
+    return checked
+
+
 def _check_origins(kagent: Kagent, settings: ExtensionSettings, templates: list[TemplateSpec]) -> None:
     """Refuse the version if any origin an extension asks for is one it may not reach.
 
@@ -223,7 +236,7 @@ def _check_origins(kagent: Kagent, settings: ExtensionSettings, templates: list[
         try:
             check_origin(origin, settings)
         except CatalogError as error:
-            raise _Rejection(error.code, str(error)) from None
+            raise Rejection(error.code, str(error)) from None
     for origin in origins:
         service = internal_origin_service(origin)
         if service is not None:
@@ -240,7 +253,7 @@ def _require_plain_service(kagent: Kagent, origin: str, namespace: str, name: st
         problem = "has no selector"
     else:
         return
-    raise _Rejection(
+    raise Rejection(
         CatalogCode.ORIGIN_NOT_ALLOWED, f"the origin {origin!r} is the service {name} of the namespace {namespace}, which {problem}"
     )
 
@@ -249,7 +262,7 @@ def _write(kagent: Kagent, obj: dict) -> int:
     """Apply an object and return the generation kagent gave it, which is the one to wait for."""
     written = kagent.apply(obj)
     if written.generation is None:
-        raise _Rejection(KagentErrorCode.REFUSED, f"kagent answered an applied {obj['kind']} without its generation")
+        raise Rejection(KagentErrorCode.REFUSED, f"kagent answered an applied {obj['kind']} without its generation")
     return written.generation
 
 
@@ -257,11 +270,11 @@ class _Judge(Protocol):
     """What tells a kind of object that it is ready, will never be, or was not by the deadline."""
 
     def refuse(self, state: ObjectState) -> None:
-        """Raise `_Rejection` when a state that has observed the generation written says it can never work."""
+        """Raise `Rejection` when a state that has observed the generation written says it can never work."""
 
     def ready(self, state: ObjectState, generation: int) -> bool: ...
 
-    def expired(self, states: dict[str, ObjectState], generations: dict[str, int]) -> _Rejection:
+    def expired(self, states: dict[str, ObjectState], generations: dict[str, int]) -> Rejection:
         """Why the version is rejected when the deadline came with some object not ready."""
 
 
@@ -286,10 +299,7 @@ def _wait_until_ready(
         states = {state.name: state for state in listing.states if state.name in generations}
         if _all_ready(judge, states, generations):
             return states
-        if not _is_current(engine, organization_id, version):
-            raise _Superseded
-        if stopping():
-            raise _Interrupted
+        _require_wanted(engine, organization_id, version, stopping)
         remaining = (deadline - now_fn()).total_seconds()
         if remaining <= 0:
             raise judge.expired(states, generations)
@@ -307,7 +317,7 @@ def _wait_until_ready(
 
 
 def _all_ready(judge: _Judge, states: dict[str, ObjectState], generations: dict[str, int]) -> bool:
-    """Whether every object is ready; raises `_Rejection` as soon as one is seen to be refused.
+    """Whether every object is ready; raises `Rejection` as soon as one is seen to be refused.
 
     A state that has not observed the generation written says nothing yet: its conditions may belong to the spec
     before.
@@ -323,10 +333,10 @@ class _AgentJudge:
     def refuse(self, state: ObjectState) -> None:
         for condition in state.conditions:
             if condition[0] in REFUSAL_CONDITIONS and condition[1] == "False":
-                raise _Rejection(KagentErrorCode.REFUSED, _describe(condition))
+                raise Rejection(KagentErrorCode.REFUSED, _describe(condition))
         if state.warnings:
             # A harness that cannot limit the tools exposes the whole server: such a version is never in force.
-            raise _Rejection(DeploymentCode.WARNING, "; ".join(state.warnings))
+            raise Rejection(DeploymentCode.WARNING, "; ".join(state.warnings))
 
     def ready(self, state: ObjectState, generation: int) -> bool:
         return (
@@ -337,8 +347,8 @@ class _AgentJudge:
             and not state.warnings
         )
 
-    def expired(self, states: dict[str, ObjectState], generations: dict[str, int]) -> _Rejection:
-        return _Rejection(DeploymentCode.NOT_READY, _not_ready(self, states, generations))
+    def expired(self, states: dict[str, ObjectState], generations: dict[str, int]) -> Rejection:
+        return Rejection(DeploymentCode.NOT_READY, _not_ready(self, states, generations))
 
 
 @dataclass(frozen=True)
@@ -356,15 +366,15 @@ class _TemplateJudge:
     def ready(self, state: ObjectState, generation: int) -> bool:
         return _observed(state, generation) and _is_true(state, READY_CONDITION) and _is_true(state, EGRESS_CONDITION)
 
-    def expired(self, states: dict[str, ObjectState], generations: dict[str, int]) -> _Rejection:
+    def expired(self, states: dict[str, ObjectState], generations: dict[str, int]) -> Rejection:
         name = _first_not_ready(self, states, generations)
         state = states.get(name)
         condition = _condition(state, EGRESS_CONDITION) if state is not None and _observed(state, generations[name]) else None
         if condition is not None and condition[1] == "False":
             return self._egress_refused(name, condition)
-        return _Rejection(DeploymentCode.NOT_READY, _not_ready(self, states, generations))
+        return Rejection(DeploymentCode.NOT_READY, _not_ready(self, states, generations))
 
-    def _egress_refused(self, name: str, condition: tuple[str, str, str | None, str | None]) -> _Rejection:
+    def _egress_refused(self, name: str, condition: tuple[str, str, str | None, str | None]) -> Rejection:
         spec = self.specs[name]
         message = f"{spec.annotations[EXTENSION_ANNOTATION]} {spec.annotations[VERSION_ANNOTATION]}: "
         keys = sorted({destination.credential.name for destination in spec.destinations if destination.credential})
@@ -375,7 +385,7 @@ class _TemplateJudge:
                 f" which must hold the keys {', '.join(keys)}; "
             )
         message += _describe(condition)
-        return _Rejection(DeploymentCode.EGRESS, message)
+        return Rejection(DeploymentCode.EGRESS, message)
 
 
 def _observed(state: ObjectState, generation: int) -> bool:
@@ -446,6 +456,14 @@ def _remove_unused(kagent: Kagent, organization_id: UUID, version: int, template
 def _is_current(engine: Engine, organization_id: UUID, version: int) -> bool:
     with engine.connect() as connection:
         return deployments.is_current(connection, organization_id, version)
+
+
+def _require_wanted(engine: Engine, organization_id: UUID, version: int, stopping: Callable[[], bool]) -> None:
+    """Go no further with a version that a newer one replaced, or when the process was asked to stop."""
+    if not _is_current(engine, organization_id, version):
+        raise _Superseded
+    if stopping():
+        raise _Interrupted
 
 
 def _reject(
