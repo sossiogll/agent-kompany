@@ -495,3 +495,48 @@ Conseguenze:
   solo messaggio, e kagent non ne accetta di più grandi.
 - **Limite:** una modifica fra il controllo e la chiamata non si vede, e kagent applica una policy cambiata con un ritardo.
 - **Letto nei sorgenti, non provato:** lo prova il 2.7f.
+
+### 2026-12-24: la prova su un kagent vero (2.7f, parti 1 e 2)
+
+Permesso di Sossio del 2026-12-24 («Accetto, procedi») sulla proposta per il 2.7f: una macchina nuova, `kompany-prova`, con
+k3s 1.37.3 e kagent 1.1.1 in `trusted-proxy`. **Nessuna immagine pubblicata,** al contrario di quanto diceva il piano: un
+registro dentro la macchina basta. Il token di GitHub è la parte 3 e chiede un permesso a parte. Come si installa davvero
+Kompany resta da progettare: i file in `cluster/` servono solo alla prova.
+
+**Provati**, con un modello e un'origine finti. Tolta la difesa, le verifiche segnate con * sono state viste fallire:
+
+- Lo statuto approvato diventa agenti pronti, e l'agente vede solo gli strumenti concessi.
+- Il token `ES384` di kagent 1.1 è accettato.
+- La chiamata attraversa ammissione, sandbox e ponte, e torna. La prima di una sessione dura circa 4 secondi, come le altre,
+  sui 30 che kagent aspetta.
+- Due chiamate insieme usano una sandbox sola; un'altra sessione ne ha un'altra.
+- La credenziale arriva all'origine e nella sandbox non si trova: né nei file, né nell'ambiente dei processi. La memoria del
+  guest e del ponte è negata al server, che pure gira con lo stesso utente e legge la propria.
+- La sandbox apre solo l'origine del manifest: non il modello, non internet, non kagent, non `mcp`.
+- Il `bash` di un agente non usa le sandbox di kagent, nemmeno con un token fatto come quello del core.
+- Il `bash` di un agente **raggiunge** `mcp` con l'identità dell'agente, saltando l'elenco degli strumenti. Lo ferma
+  l'ammissione: `tool_not_granted`*, `cap_reached`*.
+- Uno strumento tolto sparisce subito anche dalle sessioni aperte, prima del dispiegamento.
+- Un pod estraneo non raggiunge né kagent* né `mcp`*, grazie alle NetworkPolicy.
+- Con kagent in `insecure`, `runs` e `mcp` non partono, e un `runs` già acceso rifiuta il dispiegamento: `kagent_open`.
+- Il server ufficiale di GitHub 2.4.2 supera il controllo degli strumenti, senza token e senza chiamate.
+
+**Correzioni a ciò che era scritto qui sopra:**
+
+- **I processi di una sandbox girano con l'utente dell'immagine,** non sempre come `root`. E `root` lì non ha la capacità di
+  cambiare utente, quindi il ponte non può lasciarlo. **Un'immagine che gira come `root` è rifiutata** con
+  `extension_failed`: l'immagine di un'estensione deve dichiarare un utente non privilegiato. Quella ufficiale di GitHub gira
+  come `root`, quindi la nostra derivata lo cambia. `SandboxTemplate` non permette di chiedere capacità in più.
+- **Il file della richiesta** lo può quindi leggere anche il server, non solo `root`. Contiene gli argomenti di chiamate della
+  stessa sessione alla stessa estensione, e nessun segreto.
+
+**Conseguenze per chi installa:**
+
+- **`config.sandboxes.guestImage` va scritto:** kagent lo lascia vuoto, e allora nessuna sandbox è mai pronta. Il
+  dispiegamento finisce in `kagent_not_ready`, e il motivo sta solo nei log di kagent.
+- **I posti si esauriscono in fretta:** ogni sessione tiene una sandbox per estensione fino a un'ora, con i valori di kagent
+  1 CPU e 1 GiB ciascuna. Senza posto la risposta è `extension_unreachable`, che si riprova. Si regola con
+  `config.sandboxes`; cancellare la sandbox a fine ciclo resta il rimedio previsto.
+
+**Non provati:** una chiamata vera a GitHub (parte 3), gli harness `claude` e `codex`, più nodi, una risposta vicina ai
+4 MiB, kagent che si riavvia durante una chiamata.

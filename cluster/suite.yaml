@@ -1,0 +1,59 @@
+# The suite runs in the cluster as whoever installs Kompany and as the person who talks to the agents.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: suite, namespace: kompany}
+---
+# To read the code that creates the owner, which `api` prints once.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: kompany-suite, namespace: kompany}
+rules:
+  - {apiGroups: [""], resources: [pods, pods/log], verbs: [get, list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: kompany-suite, namespace: kompany}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: kompany-suite}
+subjects: [{kind: ServiceAccount, name: suite, namespace: kompany}]
+---
+# To write the credential of an extension, which the core has no permission to do.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: kompany-suite, namespace: kagent}
+rules:
+  - {apiGroups: [""], resources: [secrets], verbs: [create]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: kompany-suite, namespace: kagent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: kompany-suite}
+subjects: [{kind: ServiceAccount, name: suite, namespace: kompany}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: suite, namespace: kompany}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  template:
+    metadata: {labels: {app: suite, kompany/calls-kagent: "true"}}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: suite
+      containers:
+        - name: suite
+          image: kompany-suite:trial
+          imagePullPolicy: Never
+          env:
+            - {name: EXTENSION_IMAGE, value: "@EXTENSION_IMAGE@"}
+            - {name: GITHUB_IMAGE, value: "@GITHUB_IMAGE@"}
+          resources: {limits: {memory: 384Mi}}
+          volumeMounts: [{name: idp, mountPath: /idp, readOnly: true}]
+      volumes:
+        - name: idp
+          projected:
+            sources:
+              - clusterTrustBundle:
+                  signerName: servicedns.podcert.ate.dev/identity
+                  labelSelector: {matchLabels: {podcert.ate.dev/canarying: live}}
+                  path: ca.pem

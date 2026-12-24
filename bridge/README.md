@@ -30,8 +30,12 @@ Steps 1 to 4 share one deadline, `timeout_seconds`.
 
 **The server's user.** If the bridge runs as root, the server runs as uid and gid 65534, with no supplementary groups,
 and with `HOME` and its working directory in a new temporary directory it owns, removed at the end. Otherwise the server
-runs as the bridge's own user (same directory). *Why:* the sandbox starts processes as root in whatever image the
-extension uses, and the image guarantees nothing else. The server's executable must be readable and executable by 65534.
+runs as the bridge's own user (same directory). *Why:* a server must never run as root, whatever its image says. The
+server's executable must be readable and executable by the user it runs as.
+
+**The image must declare a user that is not root** (`USER 65534:65534`) to run in a sandbox of kagent: there a process runs
+as the user of its image, and root keeps no capability to become another user. An image that runs as root is stopped by
+the bridge before its server starts, and the version is refused with `extension_failed`.
 
 ## Request of `call`
 

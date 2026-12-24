@@ -1,0 +1,21 @@
+# What `kagent install` is told. No agent uses its default model: the trial brings a fake one.
+install:
+  defaultModelProvider: Ollama
+  kagent:
+    values:
+      config:
+        server:
+          auth:
+            # Without it every agent is an administrator of kagent, and `runs` and `mcp` refuse to start (ADR 0005).
+            mode: trusted-proxy
+        sandboxes:
+          # kagent leaves it empty, and then prepares no sandbox. It is the guest of the version machine.sh installs.
+          guestImage: ghcr.io/kagent-dev/kagent/sandbox-guest@sha256:aa2aca7870655d8825ef7073711b60e44c0c68dec2b4a0cfb5113abc61ece5c4
+          # A session keeps its sandbox until it expires, and at a whole CPU each the only worker is soon full.
+          cpu: 250m
+          memory: 256Mi
+      ui:
+        replicas: 0
+      # A server of tools that administers the cluster, which no agent of the trial is given.
+      kagent-tools:
+        enabled: false
