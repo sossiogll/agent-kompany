@@ -424,3 +424,36 @@ Decisione di Sossio, il 2026-12-19: «Confermo, un modello per versione».
   vigore, modelli prima e policy poi, perché la versione precedente ne ha bisogno finché resta in vigore. Un errore nella
   pulizia non cambia l'esito: si registra un avviso e li cancella il dispiegamento successivo. Se un'approvazione più
   nuova ha già sostituito la versione, non si cancella nulla.
+
+### 2026-12-24: la chiamata di controllo
+
+Decisione di Sossio, il 2026-12-24, sulla proposta del 2026-12-19: «Accetto, procedi». Chiude ciò che «Cosa scrive il core su
+kagent» lasciava aperto sulla chiamata di controllo in una sandbox.
+
+- **Identità:** `runs` si presenta come il core, `iss: kompany` e `sub: core`. In kagent 1.0.2 chi raggiunge la porta si presenta
+  come vuole, quindi una seconda identità non proteggerebbe nulla. `runs` cancella solo la sandbox che ha appena creato.
+- **Durata:** la sandbox si cancella subito dopo il controllo, anche in caso di errore. Come rete ha una scadenza: il tempo
+  massimo del manifest più 5 minuti. Una cancellazione fallita è un avviso nel log e non cambia l'esito.
+- **Il `request_id` è casuale a ogni tentativo.** kagent non ricrea una sandbox cancellata con lo stesso `request_id`, e la
+  riprova del proprietario riporta a zero il conto dei tentativi: un identificativo calcolato si ripeterebbe e bloccherebbe il
+  dispiegamento.
+- **Codici.** kagent che non risponde o non ha posto rimanda il tentativo, come per gli altri oggetti. Gli altri casi rifiutano la
+  versione, e il proprietario può riprovare:
+
+  | Codice | Vuol dire |
+  |---|---|
+  | `extension_failed` | il server o il ponte non parte, si chiude o risponde male; anche se nell'immagine manca il ponte |
+  | `extension_timeout` | il server non elenca gli strumenti entro il tempo massimo del manifest |
+  | `extension_changed` | uno strumento del manifest manca o ha descrizione o schema diversi |
+
+  `extension_timeout` è nuovo: `tool_timeout` direbbe che è scaduto uno strumento, e qui non se ne chiama nessuno. Il messaggio
+  dice estensione, versione e strumenti; ciò che il server scrive su stderr va solo nel log, perché non è fidato (vincolo 5).
+- **Gli strumenti in più si ignorano,** e i loro nomi vanno nel log. Un agente non parla mai con il server: il core ammette solo gli
+  strumenti del catalogo e il ponte chiama solo quello approvato. Rifiutarli escluderebbe i server che hanno strumenti di
+  scrittura e non sanno spegnerli, perché per ora il manifest non può dichiararli.
+- **Il ponte ha un comando in più,** `kompany-bridge check <file>`: confronta tutti gli strumenti del manifest e non ne chiama
+  nessuno.
+- **La revisione salvata è la `prepared_revision` della sandbox controllata,** cioè proprio quella verificata. Lo stato di un
+  `SandboxTemplate` non la contiene. Il controllo si ripete a ogni dispiegamento, una sandbox per estensione.
+- **Letto nei sorgenti, non provato:** il comportamento di kagent `v1.0.2` e del suo guest. Lo prova il 2.7f su un kagent vero. Il
+  tempo che il controllo aggiunge a un dispiegamento non è misurato.
