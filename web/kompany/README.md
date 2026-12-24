@@ -34,7 +34,8 @@ TLS (Chrome and Firefox do, Safari does not).
 - `src/contract/schema.d.ts` is generated and `check` fails when it is behind the contract. To write it again:
 
   ```
-  docker compose -f web/kompany/compose.test.yml run --rm --build -T check \
+  docker compose -f web/kompany/compose.test.yml build check
+  docker compose -f web/kompany/compose.test.yml run --rm -T check \
     sh -c 'npm run -s kompany:types >&2 && cat kompany/src/contract/schema.d.ts' > web/kompany/src/contract/schema.d.ts
   ```
 
