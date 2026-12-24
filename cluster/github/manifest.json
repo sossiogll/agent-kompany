@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "name": "github",
+  "version": "2.4.2-kompany.1",
+  "image": "set by the suite",
+  "transport": "stdio",
+  "command": [
+    "/server/github-mcp-server",
+    "stdio",
+    "--read-only",
+    "--toolsets",
+    "repos,issues"
+  ],
+  "env": {
+    "GITHUB_PERSONAL_ACCESS_TOKEN": "github_pat_placeholder"
+  },
+  "egress": [
+    {
+      "origin": "https://api.github.com",
+      "credential": {
+        "name": "token",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      }
+    }
+  ],
+  "limits": {
+    "timeout_seconds": 20,
+    "max_response_bytes": 262144
+  },
+  "tools": [
+    {
+      "name": "get_file_contents",
+      "effect": "read",
+      "audience": "agent",
+      "description": "Get the contents of a file or directory from a GitHub repository",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "type",
+                "name",
+                "path",
+                "size",
+                "sha",
+                "url",
+                "git_url",
+                "html_url",
+                "download_url"
+              ]
+            },
+            "description": "Subset of fields to return for each entry when the path is a directory. If omitted, all fields are returned. Ignored when the path is a single file. Use this to reduce response size when listing directories and you only need specific fields, e.g. just 'name' and 'type'."
+          },
+          "owner": {
+            "type": "string",
+            "description": "Repository owner (username or organization)",
+            "x-mcp-header": "owner"
+          },
+          "path": {
+            "type": "string",
+            "description": "Path to file/directory",
+            "default": "/"
+          },
+          "ref": {
+            "type": "string",
+            "description": "Accepts optional git refs such as `refs/tags/{tag}`, `refs/heads/{branch}` or `refs/pull/{pr_number}/head`"
+          },
+          "repo": {
+            "type": "string",
+            "description": "Repository name",
+            "x-mcp-header": "repo"
+          },
+          "sha": {
+            "type": "string",
+            "description": "Accepts optional commit SHA. If specified, it will be used instead of ref"
+          }
+        },
+        "required": [
+          "owner",
+          "repo"
+        ]
+      }
+    },
+    {
+      "name": "issue_read",
+      "effect": "read",
+      "audience": "agent",
+      "description": "Get information about a specific issue in a GitHub repository.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "issue_number": {
+            "type": "number",
+            "description": "The number of the issue"
+          },
+          "method": {
+            "type": "string",
+            "description": "The read operation to perform on a single issue.\nOptions are:\n1. get - Get issue details. Also returns best-effort hierarchy flags (`has_parent`, `has_children`); `parent` and `sub_issues_summary` are optional relationship summaries, and `closed_by_pull_requests` summarizes the pull requests configured to close the issue as `total_count` plus up to 5 `references`.\n2. get_comments - Get issue comments.\n3. get_sub_issues - Get sub-issues (children) of the issue.\n4. get_parent - Get the parent issue, if this issue is a sub-issue of another.\n5. get_labels - Get labels assigned to the issue.\n",
+            "enum": [
+              "get",
+              "get_comments",
+              "get_sub_issues",
+              "get_parent",
+              "get_labels"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owner of the repository",
+            "x-mcp-header": "owner"
+          },
+          "page": {
+            "type": "number",
+            "description": "Page number for pagination (min 1)",
+            "minimum": 1
+          },
+          "perPage": {
+            "type": "number",
+            "description": "Results per page for pagination (min 1, max 100)",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "repo": {
+            "type": "string",
+            "description": "The name of the repository",
+            "x-mcp-header": "repo"
+          }
+        },
+        "required": [
+          "method",
+          "owner",
+          "repo",
+          "issue_number"
+        ]
+      }
+    }
+  ]
+}

@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	// nobody is the unprivileged user the server runs as when the bridge is root: the sandbox
-	// starts processes as root in whatever image the extension uses, and the image guarantees
-	// nothing else.
+	// nobody is the unprivileged user the server runs as when the bridge is root. In a sandbox of
+	// kagent root has no capability to change user, so an image that runs as root is refused here.
 	nobody          = 65534
 	maxStderrTail   = 4 << 10
 	killGracePeriod = time.Second
