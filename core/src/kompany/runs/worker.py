@@ -16,7 +16,7 @@ from psycopg import Connection as DriverConnection
 from sqlalchemy import Connection, Engine, text
 
 from kompany.config import KagentSettings
-from kompany.kagent import Kagent
+from kompany.kagent import Kagent, Sandboxes
 from kompany.org import deployments
 from kompany.runs.apply import apply_version
 
@@ -55,6 +55,7 @@ def release_organization(connection: Connection, organization_id: UUID) -> None:
 def run(
     engine: Engine,
     kagent: Kagent,
+    sandboxes: Sandboxes,
     settings: KagentSettings,
     require_closed: Callable[[], None],
     stop: threading.Event,
@@ -68,7 +69,7 @@ def run(
         listener.execute(text(f"LISTEN {deployments.NOTIFY_CHANNEL}"))
         notifications = listener.connection.driver_connection
         while not stop.is_set():
-            _drain(engine, kagent, settings, require_closed, locks, stop, now_fn)
+            _drain(engine, kagent, sandboxes, settings, require_closed, locks, stop, now_fn)
             _wait(notifications, stop, sweep_interval, stop_check_interval)
 
 
@@ -87,6 +88,7 @@ def _dedicated(engine: Engine) -> Iterator[Connection]:
 def _drain(
     engine: Engine,
     kagent: Kagent,
+    sandboxes: Sandboxes,
     settings: KagentSettings,
     require_closed: Callable[[], None],
     locks: Connection,
@@ -104,12 +106,13 @@ def _drain(
             if stop.is_set():
                 return
             tried.add((organization_id, version))
-            _work(engine, kagent, settings, require_closed, locks, organization_id, version, now_fn, stop)
+            _work(engine, kagent, sandboxes, settings, require_closed, locks, organization_id, version, now_fn, stop)
 
 
 def _work(
     engine: Engine,
     kagent: Kagent,
+    sandboxes: Sandboxes,
     settings: KagentSettings,
     require_closed: Callable[[], None],
     locks: Connection,
@@ -125,7 +128,7 @@ def _work(
             if not deployments.start(connection, organization_id, version, now_fn()):
                 return
         outcome = apply_version(
-            engine, kagent, settings, require_closed, organization_id, version, now_fn, stopping=stop.is_set
+            engine, kagent, sandboxes, settings, require_closed, organization_id, version, now_fn, stopping=stop.is_set
         )
         logger.info(
             "deployment organization=%s version=%s outcome=%s code=%s",

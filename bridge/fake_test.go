@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -38,6 +39,11 @@ func runFake(mode string) {
 		time.Sleep(time.Hour)
 		return
 	}
+	if mode == "garbage" {
+		fmt.Println("this is not the protocol")
+		time.Sleep(time.Hour)
+		return
+	}
 	if mode == "exit" {
 		fmt.Fprintln(os.Stderr, "fake: giving up before any answer")
 		os.Exit(3)
@@ -55,13 +61,30 @@ func runFake(mode string) {
 		}
 	case "endless":
 		// Pages that never end and never list a tool: only the page limit can stop the reading.
-		server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
-			return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-				if method == "tools/list" {
-					return &mcp.ListToolsResult{Tools: []*mcp.Tool{}, NextCursor: "more"}, nil
-				}
-				return next(ctx, method, req)
+		onList(server, func(context.Context) (mcp.Result, error) {
+			return &mcp.ListToolsResult{Tools: []*mcp.Tool{}, NextCursor: "more"}, nil
+		})
+	case "listing":
+		// The list is the test's own, duplicates and all, which AddTool could not register.
+		var tools []*mcp.Tool
+		if err := json.Unmarshal([]byte(os.Getenv("FAKE_TOOLS")), &tools); err != nil {
+			fmt.Fprintln(os.Stderr, "fake:", err)
+			os.Exit(2)
+		}
+		onList(server, func(context.Context) (mcp.Result, error) { return &mcp.ListToolsResult{Tools: tools}, nil })
+	case "slow-list":
+		onList(server, func(ctx context.Context) (mcp.Result, error) {
+			if err := startChild(); err != nil {
+				return nil, err
 			}
+			hang(ctx)
+			return nil, ctx.Err()
+		})
+	case "exit-on-list":
+		onList(server, func(context.Context) (mcp.Result, error) {
+			fmt.Fprintln(os.Stderr, "fake: giving up while listing")
+			os.Exit(3)
+			return nil, nil
 		})
 	case "many":
 		for i := 0; i <= maxTools; i++ {
@@ -69,10 +92,49 @@ func runFake(mode string) {
 		}
 	}
 	server.AddTool(&mcp.Tool{Name: fakeToolName, Description: fakeToolDesc, InputSchema: fakeSchema()}, fakeHandler(mode))
+	// The marker is how a test knows that a tool was really called, whichever it was.
+	on(server, "tools/call", func(ctx context.Context, next func() (mcp.Result, error)) (mcp.Result, error) {
+		if path := os.Getenv("FAKE_MARKER"); path != "" {
+			_ = os.WriteFile(path, []byte("called"), 0o644)
+		}
+		return next()
+	})
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		fmt.Fprintln(os.Stderr, "fake:", err)
 	}
 	os.Exit(0)
+}
+
+// on wraps the server's answer to one method.
+func on(server *mcp.Server, method string, answer func(context.Context, func() (mcp.Result, error)) (mcp.Result, error)) {
+	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, got string, req mcp.Request) (mcp.Result, error) {
+			call := func() (mcp.Result, error) { return next(ctx, got, req) }
+			if got != method {
+				return call()
+			}
+			return answer(ctx, call)
+		}
+	})
+}
+
+// onList replaces the server's answer to tools/list.
+func onList(server *mcp.Server, answer func(context.Context) (mcp.Result, error)) {
+	on(server, "tools/list", func(ctx context.Context, _ func() (mcp.Result, error)) (mcp.Result, error) { return answer(ctx) })
+}
+
+// startChild leaves a second process behind the server, for the tests that look for survivors.
+func startChild() error {
+	child := exec.Command(os.Args[0])
+	child.Env = append(os.Environ(), "FAKE_MODE=sleeper", "FAKE_PIDFILE="+os.Getenv("FAKE_PIDFILE")+".child")
+	return child.Start()
+}
+
+func hang(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Hour):
+	}
 }
 
 func text(s string) mcp.ToolHandler {
@@ -83,10 +145,6 @@ func text(s string) mcp.ToolHandler {
 
 func fakeHandler(mode string) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		// The marker is how a test knows the tool was really called.
-		if path := os.Getenv("FAKE_MARKER"); path != "" {
-			_ = os.WriteFile(path, []byte("called"), 0o644)
-		}
 		image := &mcp.ImageContent{Data: []byte("png"), MIMEType: "image/png"}
 		res := &mcp.CallToolResult{}
 		switch mode {
@@ -118,15 +176,10 @@ func fakeHandler(mode string) mcp.ToolHandler {
 			res.Content = []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("uid=%d gid=%d groups=%d home_writable=%t cwd_is_home=%t",
 				os.Getuid(), os.Getgid(), len(groups), writable, wd == home)}}
 		case "slow":
-			child := exec.Command(os.Args[0])
-			child.Env = append(os.Environ(), "FAKE_MODE=sleeper", "FAKE_PIDFILE="+os.Getenv("FAKE_PIDFILE")+".child")
-			if err := child.Start(); err != nil {
+			if err := startChild(); err != nil {
 				return nil, err
 			}
-			select {
-			case <-ctx.Done():
-			case <-time.After(time.Hour):
-			}
+			hang(ctx)
 		}
 		return res, nil
 	}

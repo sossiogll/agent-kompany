@@ -78,7 +78,7 @@ def test_an_invalid_value_exits_with_2_and_is_not_echoed(database_url, capsys):
 def test_mcp_migrates_and_serves_with_uvicorn_as_declared(empty_engine, database_url, served):
     assert main(["mcp"], environ(database_url)) == 0
     with empty_engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0010"
+        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0011"
     ((app, options),) = served
     assert options == {
         "host": "127.0.0.1",

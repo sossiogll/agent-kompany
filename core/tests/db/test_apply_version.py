@@ -8,6 +8,7 @@ from support import NOW, agent, approve_next, events, minimal_with, policy_kinds
 from support_manifest import register
 from support_manifest import tool as declared
 from support_kagent import AGENT, POLICY, SETTINGS, TEMPLATE, FakeKagent, closed
+from support_sandboxes import FakeSandboxes, answer
 
 from kompany.catalog import exposed_name
 from kompany.kagent import AgentSpec, KagentError, KagentErrorCode, ServiceState, object_name, render
@@ -41,11 +42,11 @@ def developer(**tools) -> dict:
     return agent("dev", tools=tools or {"plan": [FREE, APPROVAL]})
 
 
-def attempt(engine, kagent, org, version, clock=None, uniform=lambda low, high: high) -> Outcome:
+def attempt(engine, kagent, org, version, clock=None, uniform=lambda low, high: high, sandboxes=None) -> Outcome:
     clock = clock or Clock()
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, clock.now)
-    return apply_version(engine, kagent, SETTINGS, closed, org, version, clock, uniform)
+    return apply_version(engine, kagent, sandboxes or FakeSandboxes(), SETTINGS, closed, org, version, clock, uniform)
 
 
 def deploy(engine, org, owner, document, kagent=None, clock=None, **options) -> tuple[int, Outcome]:
@@ -145,7 +146,8 @@ def test_an_attempt_repeated_after_one_that_got_halfway_changes_nothing_in_kagen
     kagent.vanishing = kagent.unreachable = False
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, NOW + timedelta(hours=1))
-    assert apply_version(engine, kagent, SETTINGS, closed, org, version, Clock()) == Outcome(Result.IN_FORCE)
+    outcome = apply_version(engine, kagent, FakeSandboxes(), SETTINGS, closed, org, version, Clock())
+    assert outcome == Outcome(Result.IN_FORCE)
     assert {key: obj["metadata"]["generation"] for key, obj in kagent.objects.items()} == written
     assert read(engine, org, version).attempts == 2
 
@@ -210,7 +212,7 @@ def test_a_watch_is_never_longer_than_half_a_minute_however_long_kagent_is_given
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, NOW)
     patient = dataclasses.replace(SETTINGS, ready_timeout=3600)
-    assert apply_version(engine, kagent, patient, closed, org, version, Clock()).result == Result.IN_FORCE
+    assert apply_version(engine, kagent, FakeSandboxes(), patient, closed, org, version, Clock()).result == Result.IN_FORCE
     assert asked and max(asked) == MAX_WATCH_SECONDS
 
 
@@ -221,7 +223,9 @@ def test_a_stop_request_ends_the_wait_and_leaves_the_deployment_applying(engine,
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, NOW)
     # The clock moves, so without the stop the deadline would end the wait instead of hanging the test.
-    outcome = apply_version(engine, kagent, SETTINGS, closed, org, version, Clock(step=25), stopping=lambda: True)
+    outcome = apply_version(
+        engine, kagent, FakeSandboxes(), SETTINGS, closed, org, version, Clock(step=25), stopping=lambda: True
+    )
     assert outcome == Outcome(Result.INTERRUPTED)
     assert read(engine, org, version).state == "applying"
 
@@ -357,7 +361,7 @@ def test_the_wait_between_attempts_is_random_inside_its_bounds(engine, org, owne
     assert next_attempt(engine, org, version) == NOW + timedelta(seconds=BACKOFF_BASE_SECONDS)
     with engine.begin() as connection:
         deployments.start(connection, org, version, NOW + timedelta(seconds=BACKOFF_BASE_SECONDS))
-    apply_version(engine, kagent, SETTINGS, closed, org, version, Clock())
+    apply_version(engine, kagent, FakeSandboxes(), SETTINGS, closed, org, version, Clock())
     waited = (next_attempt(engine, org, version) - NOW).total_seconds()
     assert 0 <= waited <= 2 * BACKOFF_BASE_SECONDS
 
@@ -391,7 +395,7 @@ def test_the_last_attempt_that_may_fail_is_postponed_and_the_next_rejects(engine
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, NOW + timedelta(hours=1))
     assert read(engine, org, version).attempts == MAX_ATTEMPTS
-    outcome = apply_version(engine, kagent, SETTINGS, closed, org, version, Clock())
+    outcome = apply_version(engine, kagent, FakeSandboxes(), SETTINGS, closed, org, version, Clock())
     assert outcome == Outcome(Result.REJECTED, "kagent_unreachable")
     found = read(engine, org, version)
     assert (found.state, found.error_code) == ("rejected", "kagent_unreachable")
@@ -405,7 +409,7 @@ def test_a_version_replaced_before_the_first_look_is_left_alone(engine, org, own
     with engine.begin() as connection:
         assert deployments.start(connection, org, old, NOW)
     approve_next(engine, org, owner, statute(developer(plan=[FREE])))
-    assert apply_version(engine, kagent, SETTINGS, closed, org, old, Clock()) == Outcome(Result.SUPERSEDED)
+    assert apply_version(engine, kagent, FakeSandboxes(), SETTINGS, closed, org, old, Clock()) == Outcome(Result.SUPERSEDED)
     assert kagent.objects == {}
 
 
@@ -510,7 +514,7 @@ def run_attempt(engine, kagent, org, version, settings=SETTINGS, require_closed=
     clock = clock or Clock()
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, clock.now)
-    return apply_version(engine, kagent, settings, require_closed, org, version, clock)
+    return apply_version(engine, kagent, FakeSandboxes(), settings, require_closed, org, version, clock)
 
 
 def test_an_extension_of_the_statute_gets_a_policy_and_a_template_written_before_the_agents(engine, org, owner):
@@ -772,3 +776,197 @@ def test_a_failure_while_removing_leaves_the_version_in_force_and_the_next_deplo
     _, outcome = deploy(engine, org, owner, pinned() | {"extensions": {"github": "1.3.0"}}, kagent)
     assert outcome.result == Result.IN_FORCE
     assert kagent.names(TEMPLATE) == kagent.names(POLICY) == {template_name(org, version="1.3.0")}
+
+
+# The check of each extension in a sandbox of its template, once everything is ready.
+
+
+def checked(engine) -> list[tuple]:
+    return rows(
+        engine,
+        "SELECT version, extension, extension_version, kagent_name, revision FROM kompany.extension_revision "
+        "ORDER BY version, extension",
+    )
+
+
+def with_two(engine, org) -> dict:
+    """A statute that pins two extensions, and nothing else to prepare for the second."""
+    with engine.begin() as connection:
+        register(connection, "files", "1.1.0", [declared("read")], egress=[])
+    return pinned(files="1.1.0")
+
+
+def test_a_version_comes_into_force_with_the_revision_each_extension_was_checked_at(engine, org, owner):
+    document = with_two(engine, org)
+    sandboxes = FakeSandboxes()
+    version, outcome = deploy(engine, org, owner, document, sandboxes=sandboxes)
+    github, files = template_name(org), template_name(org, "files", "1.1.0")
+    assert outcome == Outcome(Result.IN_FORCE)
+    assert checked(engine) == [
+        (version, "files", "1.1.0", files, f"revision-of-{files}"),
+        (version, "github", "1.2.0", github, f"revision-of-{github}"),
+    ]
+    assert sandboxes.alive == set()
+
+
+def test_the_extensions_are_checked_one_after_the_other_in_the_order_of_their_templates(engine, org, owner):
+    sandboxes = FakeSandboxes()
+    deploy(engine, org, owner, with_two(engine, org), sandboxes=sandboxes)
+    assert [call[0] for call in sandboxes.calls] == ["create", "write_file", "run", "delete"] * 2
+    names = sorted([template_name(org), template_name(org, "files", "1.1.0")])
+    assert [call[0] for call in sandboxes.of("create")] == names
+
+
+def test_the_check_is_made_after_kagent_has_prepared_the_templates(engine, org, owner):
+    kagent = FakeKagent()
+    kagent.template_ready = False
+    sandboxes = FakeSandboxes()
+    _, outcome = deploy(engine, org, owner, pinned(), kagent, Clock(step=25), sandboxes=sandboxes)
+    assert outcome == Outcome(Result.REJECTED, "kagent_not_ready")
+    assert sandboxes.calls == []
+
+
+def test_a_statute_without_extensions_asks_for_no_sandbox(engine, org, owner):
+    sandboxes = FakeSandboxes()
+    document = minimal_with(extensions={}, actions={}, agents=[agent("dev")])
+    _, outcome = deploy(engine, org, owner, document, sandboxes=sandboxes)
+    assert outcome.result == Result.IN_FORCE
+    assert sandboxes.calls == [] and checked(engine) == []
+
+
+@pytest.mark.parametrize(
+    ("result", "code", "message"),
+    [
+        (
+            answer(outcome="extension_changed", missing=["get_issue"], detail="private"),
+            "extension_changed",
+            "github 1.3.0: the server's tools are not the approved ones; missing: get_issue",
+        ),
+        (
+            answer(outcome="extension_timeout", detail="private"),
+            "extension_timeout",
+            "github 1.3.0: the server did not list its tools within 20 seconds",
+        ),
+        (
+            answer(outcome="extension_failed", detail="private"),
+            "extension_failed",
+            "github 1.3.0: the server's tools could not be listed",
+        ),
+    ],
+)
+def test_an_extension_that_fails_its_check_rejects_the_version_and_leaves_the_one_in_force_alone(
+    engine, org, owner, result, code, message
+):
+    register_github(engine, "1.3.0")
+    kagent = FakeKagent()
+    first, _ = deploy(engine, org, owner, pinned(), kagent)
+    before = checked(engine)
+    sandboxes = FakeSandboxes()
+    sandboxes.outcomes[template_name(org, version="1.3.0")] = result
+    second, outcome = deploy(
+        engine, org, owner, pinned() | {"extensions": {"github": "1.3.0"}}, kagent, sandboxes=sandboxes
+    )
+    assert outcome == Outcome(Result.REJECTED, code)
+    found = read(engine, org, second)
+    assert (found.state, found.error_code, found.error_message) == ("rejected", code, message)
+    assert read(engine, org, first).state == "in_force"
+    assert checked(engine) == before and [row[0] for row in recorded(engine)] == [first]
+    assert template_name(org) in kagent.names(TEMPLATE) and template_name(org) in kagent.names(POLICY)
+    assert sandboxes.alive == set() and len(sandboxes.templates) == 1
+
+
+def test_an_extension_after_a_rejected_one_is_not_checked(engine, org, owner):
+    document = with_two(engine, org)
+    first, second = sorted([template_name(org), template_name(org, "files", "1.1.0")])
+    sandboxes = FakeSandboxes()
+    sandboxes.outcomes[first] = answer(outcome="extension_failed")
+    _, outcome = deploy(engine, org, owner, document, sandboxes=sandboxes)
+    assert outcome == Outcome(Result.REJECTED, "extension_failed")
+    assert [call[0] for call in sandboxes.of("create")] == [first]
+    assert checked(engine) == []
+
+
+@pytest.mark.parametrize("verb", ["create", "write_file", "run"])
+def test_an_unreachable_kagent_during_the_check_postpones_the_attempt(engine, org, owner, verb):
+    sandboxes = FakeSandboxes()
+    sandboxes.failures[verb] = KagentError(KagentErrorCode.UNREACHABLE, "kagent answered UNAVAILABLE")
+    version, outcome = deploy(engine, org, owner, pinned(), sandboxes=sandboxes)
+    assert outcome == Outcome(Result.POSTPONED, "kagent_unreachable")
+    assert read(engine, org, version).state == "pending"
+    assert sandboxes.alive == set() and checked(engine) == []
+
+
+@pytest.mark.parametrize(
+    ("verb", "code"), [("create", "kagent_refused"), ("write_file", "kagent_refused"), ("run", "extension_failed")]
+)
+def test_what_kagent_refuses_during_the_check_rejects_the_version(engine, org, owner, verb, code):
+    sandboxes = FakeSandboxes()
+    sandboxes.failures[verb] = KagentError(KagentErrorCode.REFUSED, "kagent answered INVALID_ARGUMENT")
+    _, outcome = deploy(engine, org, owner, pinned(), sandboxes=sandboxes)
+    assert outcome == Outcome(Result.REJECTED, code)
+    assert sandboxes.alive == set()
+
+
+def test_a_sandbox_that_cannot_be_deleted_does_not_stop_the_version(engine, org, owner):
+    sandboxes = FakeSandboxes()
+    sandboxes.failures["delete"] = KagentError(KagentErrorCode.UNREACHABLE, "kagent answered UNAVAILABLE")
+    version, outcome = deploy(engine, org, owner, pinned(), sandboxes=sandboxes)
+    assert outcome == Outcome(Result.IN_FORCE)
+    assert [row[0] for row in checked(engine)] == [version]
+
+
+def test_a_postponed_attempt_asks_for_its_sandbox_under_a_new_request_id(engine, org, owner):
+    sandboxes = FakeSandboxes()
+    sandboxes.failures["run"] = KagentError(KagentErrorCode.UNREACHABLE, "kagent answered UNAVAILABLE")
+    version, _ = deploy(engine, org, owner, pinned(), sandboxes=sandboxes)
+    with engine.begin() as connection:
+        assert deployments.start(connection, org, version, NOW + timedelta(hours=1))
+    apply_version(engine, FakeKagent(), sandboxes, SETTINGS, closed, org, version, Clock())
+    first, second = (call[1] for call in sandboxes.of("create"))
+    assert first != second
+
+
+def test_a_version_replaced_once_everything_is_ready_is_not_checked(engine, org, owner):
+    class ReplacedWhenReady(FakeKagent):
+        replaced = False
+
+        def listing(self, kind, selector):
+            if kind == TEMPLATE and not self.replaced:
+                self.replaced = True
+                approve_next(engine, org, owner, pinned())
+            return super().listing(kind, selector)
+
+    sandboxes = FakeSandboxes()
+    old, outcome = deploy(engine, org, owner, pinned(), ReplacedWhenReady(), sandboxes=sandboxes)
+    assert outcome == Outcome(Result.SUPERSEDED)
+    assert sandboxes.calls == [] and read(engine, org, old).state == "superseded"
+
+
+def test_a_version_replaced_during_a_check_does_not_check_the_next_extension(engine, org, owner):
+    document = with_two(engine, org)
+
+    class Replacing(FakeSandboxes):
+        def run(self, *arguments):
+            approve_next(engine, org, owner, document)
+            return super().run(*arguments)
+
+    sandboxes = Replacing()
+    _, outcome = deploy(engine, org, owner, document, sandboxes=sandboxes)
+    assert outcome == Outcome(Result.SUPERSEDED)
+    assert len(sandboxes.of("create")) == 1 and sandboxes.alive == set()
+    assert checked(engine) == []
+
+
+@pytest.mark.parametrize("stop_after", [0, 1])
+def test_a_stop_request_is_seen_before_each_check(engine, org, owner, stop_after):
+    sandboxes = FakeSandboxes()
+    version = approve_next(engine, org, owner, with_two(engine, org))
+    with engine.begin() as connection:
+        assert deployments.start(connection, org, version, NOW)
+    outcome = apply_version(
+        engine, FakeKagent(), sandboxes, SETTINGS, closed, org, version, Clock(),
+        stopping=lambda: len(sandboxes.of("create")) >= stop_after,
+    )
+    assert outcome == Outcome(Result.INTERRUPTED)
+    assert len(sandboxes.of("create")) == stop_after and sandboxes.alive == set()
+    assert read(engine, org, version).state == "applying"

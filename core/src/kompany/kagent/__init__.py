@@ -11,6 +11,7 @@ from kompany.kagent.sandboxes import (
     render_policy,
     render_template,
 )
+from kompany.kagent.sandbox_client import GrpcSandboxes, OutputTooLarge, ProcessResult, Sandbox, Sandboxes
 
 __all__ = [
     "AgentIdentities",
@@ -18,6 +19,7 @@ __all__ = [
     "Destination",
     "DestinationCredential",
     "GrpcAgentIdentities",
+    "GrpcSandboxes",
     "HttpKagent",
     "Kagent",
     "KagentError",
@@ -25,7 +27,11 @@ __all__ = [
     "Listing",
     "ObjectKind",
     "ObjectState",
+    "OutputTooLarge",
+    "ProcessResult",
     "ResolvedAgent",
+    "Sandbox",
+    "Sandboxes",
     "ServiceState",
     "TemplateSpec",
     "object_name",

@@ -100,25 +100,32 @@ func (r *fakeRequest) called() bool {
 	return err == nil
 }
 
-// run writes the request to a file, runs the bridge as the core would, and returns the exit code and
-// the document it printed.
-func run1(t *testing.T, data []byte) (int, result) {
+// runBridge writes the request to a file, runs the bridge as the core would, reads the one document
+// it printed into res and returns the exit code.
+func runBridge(t *testing.T, command string, data []byte, res any) int {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "request.json")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"call", path}, &stdout, &stderr)
-	var res result
+	code := run([]string{command, path}, &stdout, &stderr)
 	dec := json.NewDecoder(&stdout)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&res); err != nil {
+	if err := dec.Decode(res); err != nil {
 		t.Fatalf("stdout is not one result document: %v (stdout %q, stderr %q)", err, stdout.String(), stderr.String())
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		t.Fatalf("stdout holds more than one document")
 	}
+	return code
+}
+
+// run1 runs call and checks the shape of its answer.
+func run1(t *testing.T, data []byte) (int, result) {
+	t.Helper()
+	var res result
+	code := runBridge(t, "call", data, &res)
 	if res.Schema != 1 || res.Text == nil {
 		t.Fatalf("malformed result: %+v", res)
 	}
@@ -279,6 +286,12 @@ func TestSlowServerTimesOutAndLeavesNoProcess(t *testing.T) {
 	if elapsed > 2500*time.Millisecond {
 		t.Fatalf("took %v for a 1 s limit", elapsed)
 	}
+	r.expectNoProcess(t)
+}
+
+// expectNoProcess waits for the server and the child it started to be gone.
+func (r *fakeRequest) expectNoProcess(t *testing.T) {
+	t.Helper()
 	pidfile := filepath.Join(r.pidDir, "pid")
 	for _, pid := range []int{pidOf(t, pidfile), pidOf(t, pidfile+".child")} {
 		deadline := time.Now().Add(2 * time.Second)
@@ -401,9 +414,11 @@ func TestTemporaryDirectoryIsRemoved(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"call"}, {"call", "a", "b"}, {"other", "a"}} {
+	for _, args := range [][]string{nil, {"call"}, {"call", "a", "b"}, {"check"}, {"check", "a", "b"}, {"other", "a"}} {
 		var out, errOut bytes.Buffer
-		if code := run(args, &out, &errOut); code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), "usage") {
+		code := run(args, &out, &errOut)
+		if code != 2 || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "usage") ||
+			!strings.Contains(errOut.String(), "kompany-bridge call ") || !strings.Contains(errOut.String(), "kompany-bridge check ") {
 			t.Fatalf("%v: code %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
 		}
 	}

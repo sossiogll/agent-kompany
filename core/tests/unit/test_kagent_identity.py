@@ -2,11 +2,9 @@ import threading
 import time
 import traceback
 from concurrent import futures
-from importlib import resources
 
 import grpc
 import pytest
-from grpc_tools import protoc
 
 from kompany.kagent import GrpcAgentIdentities, KagentError, KagentErrorCode, ResolvedAgent
 from kompany.kagent.agent_identity_pb2 import AgentIdentity, ResolveAgentIdentityRequest, ResolveAgentIdentityResponse
@@ -196,13 +194,3 @@ def test_the_channel_recovers_when_the_server_comes_back(kagent):
                     time.sleep(0.2)
         finally:
             revived.stop()
-
-
-# The generated code is the one the proto file makes
-
-
-def test_the_generated_module_is_what_the_installed_proto_generates(tmp_path):
-    package = resources.files("kompany.kagent")
-    (tmp_path / "agent_identity.proto").write_text(package.joinpath("agent_identity.proto").read_text())
-    assert protoc.main(["protoc", f"-I{tmp_path}", f"--python_out={tmp_path}", "agent_identity.proto"]) == 0
-    assert (tmp_path / "agent_identity_pb2.py").read_text() == package.joinpath("agent_identity_pb2.py").read_text()

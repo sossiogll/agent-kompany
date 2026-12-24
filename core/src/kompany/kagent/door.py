@@ -7,6 +7,7 @@ from contextlib import closing
 
 import grpc
 
+from kompany.kagent.channel import answered
 from kompany.kagent.errors import KagentError, KagentErrorCode
 
 # Any method of the API that needs a credential would do; this one changes nothing.
@@ -38,9 +39,9 @@ def require_closed(address: str, timeout: float) -> None:
             if status == grpc.StatusCode.UNAUTHENTICATED:
                 return
             if status in UNANSWERED:
-                # Not chained and described by the status name only: the error carries kagent's details.
-                raise KagentError(KagentErrorCode.UNREACHABLE, f"kagent answered {status.name}") from None
-            raise _open(f"kagent answered {status.name}") from None
+                # Not chained: the error carries kagent's details.
+                raise KagentError(KagentErrorCode.UNREACHABLE, answered(status)) from None
+            raise _open(answered(status)) from None
         else:
             raise _open("kagent answered")
 

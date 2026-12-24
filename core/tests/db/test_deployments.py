@@ -338,3 +338,91 @@ def test_deleting_an_organization_deletes_its_deployments_and_revisions(engine, 
         connection.execute(text("DELETE FROM kompany.organization"))
     assert rows(engine, "SELECT count(*) FROM kompany.policy_deployment") == [(0,)]
     assert rows(engine, "SELECT count(*) FROM kompany.agent_revision") == [(0,)]
+
+
+def record_extension(connection, org, version=1, extension="github", **columns) -> None:
+    values = {"number": "1.2.0", "name": NAME, "revision": "abc"} | columns
+    connection.execute(
+        text(
+            "INSERT INTO kompany.extension_revision "
+            "(organization_id, version, extension, extension_version, kagent_name, revision, recorded_at) "
+            "VALUES (:org, :version, :extension, :number, :name, :revision, :now)"
+        ),
+        {"org": org, "version": version, "extension": extension, "now": NOW, **values},
+    )
+
+
+def extension_revisions(engine) -> list:
+    return rows(engine, "SELECT extension, extension_version, kagent_name, revision FROM kompany.extension_revision")
+
+
+def test_the_revision_of_an_extension_is_recorded_for_a_deployment(engine, org, owner):
+    approve_next(engine, org, owner)
+    with engine.begin() as connection:
+        record_extension(connection, org)
+    assert extension_revisions(engine) == [("github", "1.2.0", NAME, "abc")]
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"name": "ka-0123"},
+        {"name": "KA-0123456789abcdef0123"},
+        {"name": "ka-0123456789abcdef012g"},
+        {"name": "ka-0123456789abcdef01234"},
+        {"revision": ""},
+        {"revision": "x" * 129},
+    ],
+)
+def test_the_revision_of_an_extension_that_breaks_a_check_is_refused(engine, org, owner, columns):
+    approve_next(engine, org, owner)
+    with pytest.raises(IntegrityError) as error:
+        with engine.begin() as connection:
+            record_extension(connection, org, **columns)
+    assert sqlstate(error) == CHECK_VIOLATION
+
+
+def test_an_extension_has_one_revision_for_each_deployment(engine, org, owner):
+    approve_next(engine, org, owner)
+    with engine.begin() as connection:
+        record_extension(connection, org)
+        record_extension(connection, org, extension="files", number="1.0.0")
+    with pytest.raises(IntegrityError) as error:
+        with engine.begin() as connection:
+            record_extension(connection, org)
+    assert sqlstate(error) == UNIQUE_VIOLATION
+
+
+@pytest.mark.parametrize("columns", [{"version": 2}, {"number": "9.9.9"}, {"extension": "unknown"}])
+def test_the_revision_of_an_extension_needs_a_deployment_and_a_registered_version(engine, org, owner, columns):
+    approve_next(engine, org, owner)
+    with pytest.raises(IntegrityError) as error:
+        with engine.begin() as connection:
+            record_extension(connection, org, **columns)
+    assert sqlstate(error) == "23503"
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE kompany.extension_revision SET revision = 'other'",
+        "UPDATE kompany.extension_revision SET kagent_name = 'ka-ffffffffffffffffffff'",
+        "UPDATE kompany.extension_revision SET version = version",
+    ],
+)
+def test_the_recorded_revision_of_an_extension_cannot_be_updated(engine, org, owner, statement):
+    approve_next(engine, org, owner)
+    with engine.begin() as connection:
+        record_extension(connection, org)
+    with engine.connect() as connection:
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(text(statement))
+
+
+@pytest.mark.parametrize("table", ["policy_version", "policy_deployment", "organization"])
+def test_deleting_what_a_deployment_hangs_from_deletes_the_revisions_of_its_extensions(engine, org, owner, table):
+    approve_next(engine, org, owner)
+    with engine.begin() as connection:
+        record_extension(connection, org)
+        connection.execute(text(f"DELETE FROM kompany.{table}"))
+    assert extension_revisions(engine) == []

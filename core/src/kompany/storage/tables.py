@@ -512,6 +512,28 @@ agent_revision = Table(
 )
 
 # Mirrors the migration; the trigger that refuses an UPDATE lives there.
+extension_revision = Table(
+    "extension_revision",
+    metadata,
+    Column("organization_id", Uuid, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("extension", Text, nullable=False),
+    Column("extension_version", Text, nullable=False),
+    Column("kagent_name", Text, nullable=False),
+    Column("revision", Text, nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("organization_id", "version", "extension"),
+    ForeignKeyConstraint(
+        ["organization_id", "version"],
+        [policy_deployment.c.organization_id, policy_deployment.c.version],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(["extension", "extension_version"], [extension_version.c.extension, extension_version.c.version]),
+    CheckConstraint("kagent_name ~ '^ka-[0-9a-f]{20}$'"),
+    CheckConstraint("char_length(revision) BETWEEN 1 AND 128"),
+)
+
+# Mirrors the migration; the trigger that refuses an UPDATE lives there.
 tool_call = Table(
     "tool_call",
     metadata,

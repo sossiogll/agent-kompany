@@ -23,7 +23,7 @@ const (
 )
 
 // process is the server the bridge started, alone in its own process group so that nothing it
-// spawns survives the call.
+// spawns survives the request.
 type process struct {
 	cmd    *exec.Cmd
 	dir    string
@@ -31,13 +31,13 @@ type process struct {
 }
 
 // startProcess prepares the server's command; the MCP transport starts it. The context kills
-// the whole group when the call's time runs out.
-func startProcess(ctx context.Context, r *request) (*process, error) {
+// the whole group when the time runs out.
+func startProcess(ctx context.Context, l *launch) (*process, error) {
 	dir, err := os.MkdirTemp("", "kompany-bridge-")
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, r.Command[0], r.Command[1:]...)
+	cmd := exec.CommandContext(ctx, l.Command[0], l.Command[1:]...)
 	p := &process{cmd: cmd, dir: dir, stderr: &tailBuffer{}}
 	cmd.Dir = dir
 	cmd.Stderr = p.stderr
@@ -55,7 +55,7 @@ func startProcess(ctx context.Context, r *request) (*process, error) {
 	// The file's env comes last, so it wins over the bridge's own: the sandbox's gateway
 	// certificates reach the server through the bridge's environment.
 	cmd.Env = append(os.Environ(), "HOME="+dir)
-	for k, v := range r.Env {
+	for k, v := range l.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	return p, nil

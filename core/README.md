@@ -81,6 +81,18 @@ Before anything is written, each origin is judged again with the list above (`or
 the cluster its `Service` is read: one that does not exist, is an `ExternalName` or has no selector is refused with the
 same code, because such a name may lead to kagent itself.
 
+Once the Agents and templates are ready, and before the version is in force, each pinned extension is checked, one after
+the other: `runs` makes a sandbox of its template, writes there the approved tools and runs the bridge
+(`/kompany/bridge check`), which starts the server and compares the tools it lists with them; no tool is called. The
+sandbox is deleted whatever comes of it, and expires by itself if that fails. An approved tool that is missing or differs
+rejects the version with `extension_changed`, a server that does not list its tools within the manifest's timeout with
+`extension_timeout`, and anything else that goes wrong in the sandbox with `extension_failed`; tools beyond the approved
+ones are only logged. The message the owner reads names approved tools only: what the server and the bridge say goes to
+the log of `runs`. When the version comes into force, the revision each extension was checked at is recorded in
+`extension_revision`, which is never updated. The sandboxes are asked of kagent over gRPC at
+`KOMPANY_KAGENT_GRPC_ADDRESS`, as `core` in an unsigned token: kagent does not verify it, and forwards it to the sandbox,
+where it is worth nothing (ADR 0005).
+
 `kompany runs` and `kompany mcp` ask kagent, at start and before they touch the database, whether its API is closed: a call
 to `ListSandboxes` without any metadata must be refused with `UNAUTHENTICATED`. Any other answer is `kagent_open` and no
 answer is `kagent_unreachable`; either way the process prints `kompany: <code>: <message>` and exits with 1, so the
@@ -129,14 +141,18 @@ logged. A call is recorded and committed before the extension runs, so a slow to
 extensions can run tools, an admitted call answers `tool_unavailable`. The process must be reachable only from kagent:
 the gRPC channel to kagent is in the clear, as kagent serves it, and the token reaches `kompany mcp` the same way.
 
-The client of kagent's identity lookup is built on `kagent/agent_identity.proto`, copied from kagent v1.0.2; its
-`agent_identity_pb2.py` is generated with `grpcio-tools`, and a test fails when the two differ. To regenerate it
-after changing the proto, in the test image:
+The gRPC clients are built on the protos of `kagent/`: `agent_identity.proto` and `sandbox_service.proto`, copied from
+kagent v1.0.2, and `guest.proto`, copied from agent-substrate/env at `0d359ea73823`; the last two are trimmed to what
+the core calls. Their `_pb2.py` modules are generated with `grpcio-tools`, and a test fails when one differs. To
+regenerate them after changing a proto, in the test image (built first, so that its log does not end up in the files):
 
 ```
-docker compose -f core/compose.test.yml run --rm --build --no-deps -T tests sh -c \
-  'cd src/kompany/kagent && python -m grpc_tools.protoc -I. --python_out=. agent_identity.proto && cat agent_identity_pb2.py' \
-  > core/src/kompany/kagent/agent_identity_pb2.py
+docker compose -f core/compose.test.yml build tests
+for name in agent_identity sandbox_service guest; do
+  docker compose -f core/compose.test.yml run --rm --no-deps -T tests sh -c \
+    "cd src/kompany/kagent && python -m grpc_tools.protoc -I. --python_out=. $name.proto && cat ${name}_pb2.py" \
+    > core/src/kompany/kagent/${name}_pb2.py
+done
 ```
 
 A request body is at most 524288 bytes, whatever the route: a larger one is refused with 413 `request_too_large`, by its

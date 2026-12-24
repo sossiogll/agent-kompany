@@ -4,7 +4,7 @@ package main
 
 import "strings"
 
-// The outcomes are the error codes of the extension contract, plus invalid_request: a fault
+// The outcomes of both commands are error codes of the extension contract, plus invalid_request: a fault
 // of the core's own request, which the core logs and turns into extension_failed.
 const (
 	outcomeOK                 = "ok"
@@ -13,13 +13,14 @@ const (
 	outcomeExtensionChanged   = "extension_changed"
 	outcomeExtensionFailed    = "extension_failed"
 	outcomeToolTimeout        = "tool_timeout"
+	outcomeExtensionTimeout   = "extension_timeout"
 	outcomeResponseTooLarge   = "response_too_large"
 	outcomeInvalidRequest     = "invalid_request"
 )
 
 const maxDetailBytes = 8 << 10
 
-// result is the one document written to stdout.
+// result is the one document that call writes to stdout.
 type result struct {
 	Schema  int      `json:"schema"`
 	Outcome string   `json:"outcome"`
@@ -35,9 +36,13 @@ func failure(outcome, detail string) result {
 }
 
 func capDetail(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > maxDetailBytes {
-		s = strings.ToValidUTF8(s[:maxDetailBytes], "")
+	return cut(strings.Join(strings.Fields(s), " "), maxDetailBytes)
+}
+
+// cut shortens valid UTF-8 to at most n bytes without splitting a character.
+func cut(s string, n int) string {
+	if len(s) > n {
+		s = strings.ToValidUTF8(s[:n], "")
 	}
 	return s
 }
