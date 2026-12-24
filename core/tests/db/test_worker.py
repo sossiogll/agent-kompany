@@ -205,16 +205,19 @@ def test_a_stop_request_ends_the_worker_between_two_sweeps_and_frees_what_it_hel
 )
 def test_a_stop_request_during_an_attempt_ends_it_before_a_check_and_starts_no_other(engine, catalog, owner, document, left):
     first, second = organizations(engine, owner, 2, document=document)
-    stopping = threading.Event()
+    writing, asked = threading.Event(), threading.Event()
 
     class Interrupted(FakeKagent):
         def apply(self, obj):
-            stopping.set()
+            # The attempt goes on only once the stop was asked, or it could end before.
+            writing.set()
+            assert asked.wait(5)
             return super().apply(obj)
 
     with Running(engine, Interrupted(), sweep_interval=60) as worker:
-        stopping.wait(5)
+        assert writing.wait(5)
         worker.stop.set()
+        asked.set()
         worker.thread.join(5)
         assert not worker.thread.is_alive()
     assert (states(engine)[first], states(engine)[second]) == (left, "pending")
