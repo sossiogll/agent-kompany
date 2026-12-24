@@ -126,8 +126,12 @@ kagent signed for the session, and the process keeps no MCP session. It applies 
 `KOMPANY_DATABASE_URL`, `KOMPANY_MCP_LISTEN` (`host:port`), `KOMPANY_IDP_ISSUER` and `KOMPANY_IDP_JWKS_URL` (both
 `https://`), `KOMPANY_IDP_CA_FILE` (the CA that vouches for the identity provider, read again at every fetch of the keys),
 `KOMPANY_MCP_AUDIENCE` (the audience a token must name; not one of kagent's own, `kagent-agent-info` and
-`kagent-runtime`), `KOMPANY_KAGENT_GRPC_ADDRESS` (`host:port`), `KOMPANY_KAGENT_GRPC_TIMEOUT` (whole seconds, 1 to 30)
-and `KOMPANY_KAGENT_NAMESPACE`; `api` and `runs` read none of the new ones. The HTTP layer refuses, before the body is
+`kagent-runtime`), `KOMPANY_KAGENT_GRPC_ADDRESS` (`host:port`), `KOMPANY_KAGENT_GRPC_TIMEOUT` (whole seconds, 1 to 30),
+`KOMPANY_KAGENT_MCP_TIMEOUT` (whole seconds, 1 to 3600: the `timeout` of the `RemoteMCPServer` that names the core,
+which kagent takes as 30 when it is not written) and the variables of the extensions above, because it judges the
+origins and applies the limits at every call. `KOMPANY_EXTENSION_MAX_TIMEOUT` must be at least 7 seconds less than
+`KOMPANY_KAGENT_MCP_TIMEOUT` (5 to prepare the sandbox, 1 to start the process and read its answer, 1 to answer), or the
+process does not start. `api` and `runs` read none of the variables that are only `mcp`'s. The HTTP layer refuses, before the body is
 read, any path but `/mcp` (404 `not_found`), any method but POST (405 `method_not_allowed`), a missing, repeated or
 malformed `Authorization: Bearer` header or a token that is not valid (401 `unauthenticated`: ES256, the issuer, the
 audience, the expiry), and answers 503 `keys_unavailable` when the keys of the issuer cannot be read; a body over
@@ -137,18 +141,60 @@ JSON-RPC error with `data.code` (`identity_unreachable`, which is worth retrying
 rather than an empty list, and `tools/call` is a result in error with the same code. A refusal of admission is also a
 result in error, `{"code", "message"}` and, when they apply, the `parameter` or the `period`, as text and as structured
 content; any other failure is the JSON-RPC error `internal_error`, whose text says nothing of its cause, which is
-logged. A call is recorded and committed before the extension runs, so a slow tool holds no lock nor connection. Until
-extensions can run tools, an admitted call answers `tool_unavailable`. The process must be reachable only from kagent:
-the gRPC channel to kagent is in the clear, as kagent serves it, and the token reaches `kompany mcp` the same way.
+logged. A call is recorded and committed before the extension runs, so a slow tool holds no lock nor connection. The
+process must be reachable only from kagent: the gRPC channel to kagent is in the clear, as kagent serves it, and the
+token reaches `kompany mcp` the same way.
 
-The gRPC clients are built on the protos of `kagent/`: `agent_identity.proto` and `sandbox_service.proto`, copied from
-kagent v1.0.2, and `guest.proto`, copied from agent-substrate/env at `0d359ea73823`; the last two are trimmed to what
-the core calls. Their `_pb2.py` modules are generated with `grpcio-tools`, and a test fails when one differs. To
-regenerate them after changing a proto, in the test image (built first, so that its log does not end up in the files):
+An admitted call runs only the version of the extension that the deployment in force checked: while the version the
+statute now pins is being prepared, or was rejected, the answer is `tool_unavailable`, to try again later. Every call has
+`KOMPANY_KAGENT_MCP_TIMEOUT` less one second from the arrival of its request. Tools run in 20 places of their own, apart
+from the threads that serve the other requests; with all of them taken a call is answered at once with
+`extension_unreachable`. The tool's time is the manifest's timeout, and the size of its texts the manifest's maximum,
+both lowered to the installation's. In order:
+
+1. every origin of the manifest is judged again with the installation's list;
+2. the sandbox of the session is asked of kagent (`CreateSandbox`): the `request_id` is a hash of the session, the
+   checked revision, the template and the half hour, and the sandbox lives an hour, so the calls of a session share one
+   without the core keeping any state, and two sessions never do. It is the only request the core repeats, when kagent
+   answers that another call is making that sandbox;
+3. the sandbox must be of the checked revision, its `SandboxTemplate` must list the policy of the manifest and no other
+   (none when the manifest has no egress: the list is not part of the revision, and a policy added to it opens the
+   sandboxes already running), and the `EgressPolicy` must be the one `runs` writes. kagent has no call that reads one
+   template, so the templates of the namespace are listed. A change made between this and the call is not seen;
+4. the request is written to a new file of the sandbox, which stays there, readable by `root` only, until the sandbox
+   expires (the guest cannot delete a file), and `/kompany/bridge call` runs once. Everything up to here must be done early
+   enough to leave the tool its whole time.
+
+The texts of the tool are the answer, each a content of its own; a last one says how many non-textual contents were left
+out, or that the tool gave none. A call that fails answers with one of these codes and a fixed sentence of the core
+(`tool_failed` with the tool's own texts):
+
+| Code | Meaning | Try again |
+|---|---|---|
+| `tool_unavailable` | the version of the extension is not in force yet | later |
+| `extension_unreachable` | kagent or the sandbox do not answer, there was no time to prepare it, or no place was free | yes; when the tool may have run, the message says to check first |
+| `extension_changed` | the revision, the policies of the template or the egress policy are not the approved ones | no, the owner acts |
+| `origin_not_allowed` | the installation no longer allows an origin of the manifest | no, the installer acts |
+| `tool_timeout` | the tool took longer than its time | the agent's choice |
+| `response_too_large` | the answer is larger than allowed | with a narrower request |
+| `unsupported_content` | the answer holds nothing but non-textual contents | no |
+| `extension_failed` | the bridge or the server ended without a valid answer, or the arguments cannot be written as JSON | no |
+| `tool_failed` | the tool answered with an error of its own | as its text says |
+
+The guest sends the output of a process in one message and gRPC takes at most 4 MiB in one, so an answer beyond about
+4 MiB is `response_too_large` even where the installation concedes more. Each execution logs one line (organization,
+extension, version, tool, outcome); a failure also logs, quoted, what the bridge, the standard error of the process or
+kagent said (an error when the bridge refuses the request, which is a fault of the core). The core never logs arguments,
+texts of the tools or tokens; what a server itself writes in its errors is logged as it is.
+
+The gRPC clients are built on the protos of `kagent/`: `agent_identity.proto` and `kagent_api.proto` (sandboxes,
+egress policies and sandbox templates), copied from kagent v1.0.2, and `guest.proto`, copied from agent-substrate/env at
+`0d359ea73823`; the last two are trimmed to what the core calls. Their `_pb2.py` modules are generated with
+`grpcio-tools`, and a test fails when one differs. To regenerate them after changing a proto, in the test image (built first, so that its log does not end up in the files):
 
 ```
 docker compose -f core/compose.test.yml build tests
-for name in agent_identity sandbox_service guest; do
+for name in agent_identity kagent_api guest; do
   docker compose -f core/compose.test.yml run --rm --no-deps -T tests sh -c \
     "cd src/kompany/kagent && python -m grpc_tools.protoc -I. --python_out=. $name.proto && cat ${name}_pb2.py" \
     > core/src/kompany/kagent/${name}_pb2.py

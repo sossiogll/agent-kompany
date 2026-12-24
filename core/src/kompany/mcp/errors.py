@@ -26,3 +26,16 @@ class ServerCode(StrEnum):
     INTERNAL_ERROR = "internal_error"
     METHOD_NOT_ALLOWED = "method_not_allowed"
     NOT_FOUND = "not_found"
+
+
+class ExecutionCode(StrEnum):
+    """Why an admitted call did not give the answer of its tool."""
+
+    EXTENSION_UNREACHABLE = "extension_unreachable"
+    EXTENSION_CHANGED = "extension_changed"
+    ORIGIN_NOT_ALLOWED = "origin_not_allowed"
+    TOOL_TIMEOUT = "tool_timeout"
+    RESPONSE_TOO_LARGE = "response_too_large"
+    UNSUPPORTED_CONTENT = "unsupported_content"
+    EXTENSION_FAILED = "extension_failed"
+    TOOL_FAILED = "tool_failed"

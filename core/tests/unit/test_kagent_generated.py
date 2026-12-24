@@ -9,7 +9,7 @@ PROTOS = sorted(entry.name for entry in PACKAGE.iterdir() if entry.name.endswith
 
 
 def test_every_proto_the_core_speaks_is_shipped():
-    assert PROTOS == ["agent_identity.proto", "guest.proto", "sandbox_service.proto"]
+    assert PROTOS == ["agent_identity.proto", "guest.proto", "kagent_api.proto"]
 
 
 @pytest.mark.parametrize("name", PROTOS)

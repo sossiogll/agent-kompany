@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from kompany.catalog import ExtensionVersion
-from kompany.kagent import Destination, DestinationCredential, object_name
-from kompany.runs import desired_templates, selector
+from kompany.extensions import desired_templates
+from kompany.kagent import Destination, DestinationCredential, object_name, selector
 
 ORG = UUID("11111111-2222-3333-4444-555555555555")
 IMAGE = "registry.example/files@sha256:" + "a" * 64

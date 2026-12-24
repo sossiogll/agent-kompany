@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import text
 from support_manifest import register, tool
 
+from kompany.kagent import object_name
 from kompany.ledger.chain import canonical_json
 from kompany.org import approve, deployments, propose
 
@@ -163,13 +164,21 @@ def statute(granted=("github.get_issue",), **rules) -> dict:
     return minimal_with(agents=[agent("dev", tools={"plan": list(granted)})], actions=actions)
 
 
-def record(engine, org, version, free=EVERY, approval=(), revision="r1", agent_id="dev"):
+def checked(document: dict) -> list:
+    """What the runs process records of each extension `document` pins."""
+    return [
+        deployments.RecordedExtension(extension, version, object_name(extension, version), f"checked-{extension}")
+        for extension, version in document["extensions"].items()
+    ]
+
+
+def record(engine, org, version, free=EVERY, approval=(), revision="r1", agent_id="dev", extensions=()):
     """Put `version` in force with one recorded revision, as the runs process does."""
     with engine.begin() as connection:
         assert deployments.start(connection, org, version, NOW)
         tools = {"free": list(free), "approval": list(approval)}
         recorded = deployments.RecordedRevision(agent_id, "plan", NAME, revision, tools)
-        assert deployments.put_in_force(connection, org, version, [recorded], [], NOW)
+        assert deployments.put_in_force(connection, org, version, [recorded], list(extensions), NOW)
 
 
 def register_notes(engine, version="1.0.0", schema=NOTE, description="Write a note"):

@@ -7,6 +7,7 @@ holds the lock of a cap nor a connection.
 """
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable, MutableMapping
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -22,12 +23,14 @@ from mcp.shared.exceptions import MCPError
 from sqlalchemy import Connection, Engine
 from starlette.responses import JSONResponse, Response
 
+from kompany.catalog import get_version
 from kompany.config import McpSettings
 from kompany.kagent import AgentIdentities, KagentError, KagentErrorCode
 from kompany.mcp.admission import Caller, Identity, admit, identify, list_tools
-from kompany.mcp.errors import AdmissionCode, ServerCode
+from kompany.mcp.errors import AdmissionCode, ExecutionCode, ServerCode
 from kompany.mcp.execution import Call, Executor
 from kompany.mcp.tokens import KeysUnavailable, TokenError, TokenVerifier
+from kompany.org import checked_extension
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +40,9 @@ MAX_REQUEST_BYTES = 524288
 # The database pool gives at most 15 connections (5 and 10 more): requests beyond these wait for a thread, not for a
 # connection, and a burst cannot take every connection from the other processes.
 WORKER_THREADS = 10
+# Tools run in threads of their own: slow ones must not keep the other requests from being served. Beyond these places a
+# call is refused at once rather than queued, because its time is running.
+EXECUTION_PLACES = 20
 # JSON-RPC's code for an error of the server that the protocol does not name.
 SERVER_ERROR = -32000
 INTERNAL_ERROR = -32603
@@ -101,8 +107,12 @@ class McpApp:
         self._identities = identities
         self._executor = executor
         self._clock = clock
-        # Created with the event loop, which is when there is one to attach it to.
+        # A second less than kagent waits, so the answer gets there.
+        self._call_seconds = settings.call_timeout - 1
+        # Created with the event loop, which is when there is one to attach them to.
         self._limiter: anyio.CapacityLimiter | None = None
+        self._places: anyio.Semaphore | None = None
+        self._execution_threads: anyio.CapacityLimiter | None = None
         server = Server(
             "kompany",
             version=version("kompany"),
@@ -132,11 +142,15 @@ class McpApp:
         await receive()
         async with self._manager.run():
             self._limiter = anyio.CapacityLimiter(WORKER_THREADS)
+            self._places = anyio.Semaphore(EXECUTION_PLACES)
+            self._execution_threads = anyio.CapacityLimiter(EXECUTION_PLACES)
             await send({"type": "lifespan.startup.complete"})
             await receive()
         await send({"type": "lifespan.shutdown.complete"})
 
     async def _http(self, scope: Message, receive: Receive, send: Send) -> None:
+        # From the arrival, before the token is checked: the time kagent waits is already running.
+        scope.setdefault("state", {})["deadline"] = time.monotonic() + self._call_seconds
         refusal = await self._gate(scope)
         if refusal is not None:
             await refusal(scope, receive, send)
@@ -160,25 +174,44 @@ class McpApp:
         except KeysUnavailable as error:
             logger.warning("%s", error)
             return _http_failure(503, ServerCode.KEYS_UNAVAILABLE, "the keys to check the token cannot be read now")
-        scope.setdefault("state", {})["token"] = token
+        scope["state"]["token"] = token
         return None
 
     @staticmethod
     def _unauthenticated(message: str) -> Response:
         return _http_failure(401, ServerCode.UNAUTHENTICATED, message, {"WWW-Authenticate": "Bearer"})
 
-    async def _in_thread(self, work: Callable[..., Any], *arguments: Any) -> Any:
-        return await anyio.to_thread.run_sync(work, *arguments, limiter=self._limiter)
+    async def _in_thread(
+        self, work: Callable[..., Any], *arguments: Any, threads: anyio.CapacityLimiter | None = None
+    ) -> Any:
+        return await anyio.to_thread.run_sync(work, *arguments, limiter=threads or self._limiter)
 
     async def _on_list_tools(self, ctx: Context, params: types.PaginatedRequestParams | None) -> types.ListToolsResult:
         return await self._handled(self._list_tools, ctx.request.state.token)
 
     async def _on_call_tool(self, ctx: Context, params: types.CallToolRequestParams) -> types.CallToolResult:
-        return await self._handled(self._call_tool, ctx.request.state.token, params)
+        state = ctx.request.state
+        admitted = await self._handled(self._admit_call, state.token, state.deadline, params)
+        return admitted if isinstance(admitted, types.CallToolResult) else await self._execute(admitted)
 
-    async def _handled(self, work: Callable[..., Any], *arguments: Any) -> Any:
+    async def _execute(self, call: Call) -> types.CallToolResult:
         try:
-            return await self._in_thread(work, *arguments)
+            self._places.acquire_nowait()
+        except anyio.WouldBlock:
+            message = "all the places to run tools are taken, try again"
+            return _failure(ExecutionCode.EXTENSION_UNREACHABLE, message)
+        try:
+            # The wait for the thread cannot be cancelled, so the place is kept as long as the tool runs, even when
+            # the client is gone.
+            return await self._handled(self._run_tool, call, threads=self._execution_threads)
+        finally:
+            self._places.release()
+
+    async def _handled(
+        self, work: Callable[..., Any], *arguments: Any, threads: anyio.CapacityLimiter | None = None
+    ) -> Any:
+        try:
+            return await self._in_thread(work, *arguments, threads=threads)
         except MCPError:
             raise
         except Exception:
@@ -217,7 +250,10 @@ class McpApp:
             tools=[types.Tool(name=tool.name, description=tool.description, input_schema=tool.input_schema) for tool in tools]
         )
 
-    def _call_tool(self, token: str, params: types.CallToolRequestParams) -> types.CallToolResult:
+    def _admit_call(
+        self, token: str, deadline: float, params: types.CallToolRequestParams
+    ) -> Call | types.CallToolResult:
+        """The call to run, or what to answer instead."""
         arguments = params.arguments or {}
         try:
             identity = self._resolve(token)
@@ -228,21 +264,24 @@ class McpApp:
             return _failure(refusal.code, refusal.message)
         if not decision.admitted:
             return _failure(decision.code, decision.message, parameter=decision.parameter, period=decision.period)
-        outcome = self._executor.execute(
-            Call(
-                caller.organization_id,
-                caller.agent_id,
-                caller.phase_id,
-                identity.session_id,
-                decision.extension,
-                decision.version,
-                decision.tool,
-                arguments,
-            )
+        # A second transaction: the locks of the caps are free by now.
+        with self._engine.connect() as connection:
+            checked = checked_extension(connection, caller.organization_id, decision.extension, decision.version)
+            if checked is None:
+                return _failure(
+                    ServerCode.TOOL_UNAVAILABLE,
+                    "the version of the extension that provides this tool is not in force yet, try again later",
+                )
+            found = get_version(connection, decision.extension, decision.version)
+        return Call(
+            caller.organization_id, identity.session_id, found, checked, decision.tool, arguments, deadline
         )
+
+    def _run_tool(self, call: Call) -> types.CallToolResult:
+        outcome = self._executor.execute(call)
         if outcome.code is not None:
-            return _failure(outcome.code, outcome.text)
-        return types.CallToolResult(content=[types.TextContent(type="text", text=outcome.text)])
+            return _failure(outcome.code, "\n".join(outcome.texts))
+        return types.CallToolResult(content=[types.TextContent(type="text", text=text) for text in outcome.texts])
 
 
 def create_mcp_app(

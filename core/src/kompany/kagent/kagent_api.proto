@@ -1,11 +1,13 @@
-// Copied from kagent v1.0.2 and trimmed to what the core calls: proto/kagent/api/v1/sandboxes.proto, with
-// ResourceReference from common.proto and RuntimeState from runtime.proto. The buf.validate options are left out.
+// Copied from kagent v1.0.2 and trimmed to what the core calls: proto/kagent/api/v1/sandboxes.proto,
+// egress_policies.proto and sandbox_templates.proto, with ResourceReference and StructuredObject from common.proto and
+// RuntimeState from runtime.proto. The buf.validate options are left out.
 
 syntax = "proto3";
 
 package kagent.api.v1;
 
 import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1;apiv1";
@@ -32,6 +34,12 @@ enum RuntimeState {
 message ResourceReference {
   string namespace = 1;
   string name = 2;
+}
+
+message StructuredObject {
+  string api_version = 1;
+  string kind = 2;
+  google.protobuf.Struct value = 3;
 }
 
 // The fields `operation` (6) and `failure` (7) are left out, their types being in what is not copied: a reader ignores
@@ -63,4 +71,45 @@ message DeleteSandboxRequest {
 }
 message DeleteSandboxResponse {
   Sandbox sandbox = 1;
+}
+
+// EgressPolicyService manages namespaced api.kagent.dev/v1alpha3 EgressPolicy grants.
+service EgressPolicyService {
+  rpc GetEgressPolicy(GetEgressPolicyRequest) returns (GetEgressPolicyResponse);
+}
+
+message EgressPolicy {
+  ResourceReference ref = 1;
+  // The complete CR, with its schema owned by the Kubernetes API.
+  StructuredObject resource = 2;
+}
+
+message GetEgressPolicyRequest {
+  ResourceReference ref = 1;
+}
+
+message GetEgressPolicyResponse {
+  EgressPolicy egress_policy = 1;
+}
+
+// SandboxTemplateService manages namespaced api.kagent.dev/v1alpha3 SandboxTemplate configuration.
+service SandboxTemplateService {
+  rpc ListSandboxTemplates(ListSandboxTemplatesRequest) returns (ListSandboxTemplatesResponse);
+}
+
+message SandboxTemplate {
+  ResourceReference ref = 1;
+  // The complete CR, with its schema owned by the Kubernetes API.
+  StructuredObject resource = 2;
+  // The digest-pinned spec.workload.image, for catalog display.
+  string workload_image = 3;
+}
+
+message ListSandboxTemplatesRequest {
+  // Empty lists all namespaces allowed by the caller's authorization scope.
+  string namespace = 1;
+}
+
+message ListSandboxTemplatesResponse {
+  repeated SandboxTemplate sandbox_templates = 1;
 }

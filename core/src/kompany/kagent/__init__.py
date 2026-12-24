@@ -1,9 +1,19 @@
 from kompany.kagent.agents import AgentSpec, render
 from kompany.kagent.client import HttpKagent, Kagent
 from kompany.kagent.door import require_closed
+from kompany.kagent.egress_client import EgressRules, GrpcEgressRules
 from kompany.kagent.errors import KagentError, KagentErrorCode
 from kompany.kagent.identity import AgentIdentities, GrpcAgentIdentities, ResolvedAgent
-from kompany.kagent.objects import Listing, ObjectKind, ObjectState, ServiceState, object_name
+from kompany.kagent.objects import (
+    MANAGED_BY,
+    ORGANIZATION_LABEL,
+    Listing,
+    ObjectKind,
+    ObjectState,
+    ServiceState,
+    object_name,
+    selector,
+)
 from kompany.kagent.sandboxes import (
     Destination,
     DestinationCredential,
@@ -18,13 +28,17 @@ __all__ = [
     "AgentSpec",
     "Destination",
     "DestinationCredential",
+    "EgressRules",
     "GrpcAgentIdentities",
+    "GrpcEgressRules",
     "GrpcSandboxes",
     "HttpKagent",
     "Kagent",
     "KagentError",
     "KagentErrorCode",
     "Listing",
+    "MANAGED_BY",
+    "ORGANIZATION_LABEL",
     "ObjectKind",
     "ObjectState",
     "OutputTooLarge",
@@ -39,4 +53,5 @@ __all__ = [
     "render_policy",
     "render_template",
     "require_closed",
+    "selector",
 ]

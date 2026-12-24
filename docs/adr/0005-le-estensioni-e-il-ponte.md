@@ -457,3 +457,41 @@ kagent» lasciava aperto sulla chiamata di controllo in una sandbox.
   `SandboxTemplate` non la contiene. Il controllo si ripete a ogni dispiegamento, una sandbox per estensione.
 - **Letto nei sorgenti, non provato:** il comportamento di kagent `v1.0.2` e del suo guest. Lo prova il 2.7f su un kagent vero. Il
   tempo che il controllo aggiunge a un dispiegamento non è misurato.
+
+### 2026-12-24: l'esecutore
+
+Decisione di Sossio, il 2026-12-24, su una proposta dello stesso giorno: «Accetto, procedi». Leggendo i sorgenti di kagent
+`v1.0.2` sono emersi quattro punti che «Una chiamata» non diceva o diceva diversamente.
+
+- **Si controlla anche l'elenco delle policy del modello.** Una sandbox prende le uscite dalle policy elencate nel suo
+  `SandboxTemplate`, e quell'elenco non entra nella revisione: chi ne aggiunge una apre altri siti, anche alle sandbox già
+  accese, con la revisione e l'`EgressPolicy` del core intatte. A ogni chiamata `mcp` pretende che il modello elenchi le sole
+  policy attese, altrimenti `extension_changed`. kagent 1.0.2 non sa leggere un modello da solo, quindi si legge l'elenco dei
+  modelli del namespace: costa in proporzione a quante estensioni sono installate. Il vincolo 5 dell'ADR 0004 si allarga di
+  questa lettura.
+- **Si esegue solo ciò che ha controllato il dispiegamento in vigore,** per la versione che lo statuto approvato indica. Se
+  non coincidono, perché la versione nuova è ancora in preparazione o è stata rifiutata, la risposta è `tool_unavailable`, che si
+  riprova. Durante un aggiornamento gli strumenti di quell'estensione si fermano. Scartato eseguire intanto la versione vecchia:
+  il proprietario l'ha appena sostituita, magari perché difettosa.
+- **Due prime chiamate insieme:** mentre una crea la sandbox, kagent risponde `ABORTED` all'altra, non la stessa sandbox. Il core
+  ripete `CreateSandbox` con lo stesso `request_id` finché c'è tempo. È l'unica operazione che ripete, perché è idempotente:
+  `StartProcess` non si ripete mai.
+- **Tempo.** kagent smette di aspettare il server MCP del core dopo il `timeout` del `RemoteMCPServer`, 30 secondi se non è
+  scritto. L'installazione lo dichiara al core in una variabile obbligatoria, e il core risponde sempre prima. La preparazione ha
+  il tempo che resta tolto quello del manifest; se non basta la risposta è `extension_unreachable`, e la chiamata dopo continua la
+  stessa creazione. `kompany mcp` non parte se il tempo massimo delle estensioni non lascia almeno 7 secondi.
+- **Posti.** Le esecuzioni hanno 20 posti loro, separati dai thread che servono le altre richieste: altrimenti dieci strumenti
+  lenti fermerebbero anche `tools/list`. Se sono tutti presi la risposta è subito `extension_unreachable`.
+
+Conseguenze:
+
+- `kompany mcp` chiede anche le variabili delle estensioni, perché ricontrolla le origini a ogni chiamata.
+- **Il modello sa cosa manca:** se una risposta ha testi e altri contenuti, lo dice un testo in più.
+- **Se lo strumento può essere già partito** quando kagent smette di rispondere, o il tempo finisce, il messaggio dice di
+  controllare prima di riprovare: un «riprova» secco farebbe ripetere un'azione forse già riuscita.
+- **Il file della richiesta** ha un nome casuale e resta nella sandbox fino alla scadenza, leggibile solo da `root`: il guest non sa
+  cancellare un file. Contiene gli argomenti della chiamata, e la sandbox è di una sola sessione.
+- **Una risposta oltre circa 4 MiB è `response_too_large`** anche se l'installazione ne concede di più: il guest la manda in un
+  solo messaggio, e kagent non ne accetta di più grandi.
+- **Limite:** una modifica fra il controllo e la chiamata non si vede, e kagent applica una policy cambiata con un ritardo.
+- **Letto nei sorgenti, non provato:** lo prova il 2.7f.
