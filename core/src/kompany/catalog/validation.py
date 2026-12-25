@@ -1,4 +1,3 @@
-import hashlib
 import json
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -25,7 +24,7 @@ from kompany.catalog.names import validate_exposed_names
 from kompany.catalog.origins import check_origin
 from kompany.catalog.types import Tool
 from kompany.config import ExtensionSettings
-from kompany.ledger.chain import canonical_json
+from kompany.ledger.chain import canonical_hash, canonical_json
 from kompany.storage.text import contains_nul
 
 # Reserved for the tools the core itself offers.
@@ -130,7 +129,7 @@ def canonical_manifest(
 
 def manifest_hash(canonical: Mapping[str, Any]) -> str:
     """Identifies a whole manifest: any field that differs is another version."""
-    return hashlib.sha256(canonical_json(dict(canonical)).encode()).hexdigest()
+    return canonical_hash(dict(canonical))
 
 
 def validate_manifest(manifest: ExtensionManifest, settings: ExtensionSettings) -> ValidatedManifest:

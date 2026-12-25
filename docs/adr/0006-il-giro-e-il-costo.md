@@ -232,3 +232,22 @@ Non copre il permesso per le verifiche del 3.1a, che usano un modello vero e si 
 ## Domande aperte
 
 Nessuna. Le tre della proposta sono risolte in «Decisione».
+
+## Modifiche
+
+### 2026-12-25: gli esiti delle verifiche del 3.1a
+
+Permesso di Sossio: «Sì, falle». Provate su kagent 1.1.1 con un finto fornitore che conta i token che dichiara; le prime tre
+anche con un modello vero. **Nessuna rimette in discussione l'ADR.** Ciò che aggiungono:
+
+1. **Il JWT arriva** con tracce, metriche e log, e un token scritto dall'agente è sostituito dal gateway. Il gateway sostituisce
+   un'intestazione, non la aggiunge: l'harness deve mandarne una segnaposto.
+2. **I totali sono giusti al token,** con un sottoagente e su più richieste. L'harness `claude` dà span e metriche cumulative, con una
+   serie nuova a ogni richiesta; `kagent` solo span, con l'operazione `generate_content` invece di `chat`.
+3. **Una sessione annullata accetta un altro messaggio** e ricorda i precedenti. Così anche dopo un errore del fornitore.
+4. **Il codice dell'errore sta nella telemetria,** nell'`error.type` dello span della chiamata; il compito A2A dice solo che è fallito.
+   `rate_limit`, `billing_error` e `authentication_failed` si fermano subito, senza raffica; per `server_error` Claude Code ritenta da
+   solo per circa tre minuti. La quota finita è simulata: quella vera non è ancora stata vista.
+5. **Un sottoagente in background fa fallire un giro riuscito.** Claude Code li avvia così di suo e, se finiscono dopo il giro,
+   riparte; kagent 1.1.1 lo tratta come errore. L'installazione deve mettere `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` nell'harness
+   `claude`, e `runs` controllarlo prima di usarlo, come le altre condizioni di sicurezza.

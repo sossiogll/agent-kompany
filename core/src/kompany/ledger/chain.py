@@ -12,6 +12,10 @@ def canonical_json(data: Mapping[str, Any]) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
+def canonical_hash(data: Mapping[str, Any]) -> str:
+    return hashlib.sha256(canonical_json(data).encode()).hexdigest()
+
+
 def entry_hash(prev_hash: str, seq: int, at: datetime, kind: str, data: str) -> str:
     """The only place an entry hash is computed, for both writing and verifying."""
     if at.tzinfo is None:

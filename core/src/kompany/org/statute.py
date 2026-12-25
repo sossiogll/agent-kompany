@@ -1,11 +1,10 @@
-import hashlib
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, Table, delete, insert, select
 
-from kompany.ledger.chain import canonical_json
+from kompany.ledger.chain import canonical_hash
 from kompany.org.document import Agent, Goal, Statute, WeeklyCadence, canonical_number
 from kompany.org.errors import ErrorCode, StatuteError, statute_errors
 from kompany.storage.tables import (
@@ -119,7 +118,7 @@ def version_in_force(connection: Connection, organization_id: UUID) -> int | Non
 
 def document_hash(document: dict[str, Any]) -> str:
     """The hash of a document in canonical form: what a proposal and the snapshot read back are compared by."""
-    return hashlib.sha256(canonical_json(document).encode()).hexdigest()
+    return canonical_hash(document)
 
 
 def read_statute(connection: Connection, organization_id: UUID) -> dict[str, Any] | None:
