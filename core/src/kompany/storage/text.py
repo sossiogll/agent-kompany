@@ -1,5 +1,8 @@
 from typing import Any
 
+# The pattern of a text Postgres can store: it has no way to keep a NUL.
+NO_NUL = r"^[^\x00]*$"
+
 
 def contains_nul(value: Any) -> bool:
     """Whether a JSON value holds a NUL character anywhere, keys included: Postgres cannot store it in text or jsonb."""

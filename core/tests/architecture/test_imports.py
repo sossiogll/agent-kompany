@@ -8,7 +8,7 @@ PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "org", "extensions", "runs", "mcp", "api", "cli")
+LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "costs", "org", "extensions", "runs", "mcp", "api", "cli")
 
 # What a layer must not import although it sits above it: the API reads the database and never talks to kagent, and the
 # MCP server admits calls from the database alone: it neither applies a statute nor shares anything with the API.
@@ -111,7 +111,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py", "kagent/door.py", "kagent/sandboxes.py", "kagent/objects.py", "kagent/channel.py", "kagent/credential.py", "kagent/sandbox_client.py", "runs/check.py", "runs/rejection.py", "extensions/bridge.py", "extensions/templates.py", "mcp/sandbox.py", "kagent/egress_client.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py", "kagent/door.py", "kagent/sandboxes.py", "kagent/objects.py", "kagent/channel.py", "kagent/credential.py", "kagent/sandbox_client.py", "runs/check.py", "runs/rejection.py", "extensions/bridge.py", "extensions/templates.py", "mcp/sandbox.py", "kagent/egress_client.py", "costs/estimate.py", "costs/prices.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -182,6 +182,12 @@ def test_checker_keeps_the_org_layer_between_access_and_the_api():
     assert violations({"org/proposals.py": "from kompany.api import create_app"})
     assert violations({"org/proposals.py": "from kompany import ledger\nfrom kompany.catalog import get_version"}) == []
     assert violations({"api/routes.py": "from kompany.org import propose"}) == []
+
+
+def test_checker_keeps_the_costs_below_the_statute():
+    assert violations({"costs/estimate.py": "from kompany.org import read_statute"})
+    assert violations({"access/owner.py": "from kompany.costs import add_price"})
+    assert violations({"org/document.py": "from kompany.costs import CURRENCY"}) == []
 
 
 def test_checker_keeps_kagent_apart_from_the_statute_and_the_database():

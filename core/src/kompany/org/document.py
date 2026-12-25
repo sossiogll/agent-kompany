@@ -26,8 +26,10 @@ from pydantic import (
 )
 from pydantic_core import ErrorDetails, PydanticCustomError
 
+from kompany.costs import CURRENCY
 from kompany.ledger.chain import canonical_json
 from kompany.org.errors import ErrorCode, StatuteError
+from kompany.storage.numbers import exact_decimal
 from kompany.storage.text import contains_nul
 
 SCHEMA = 1
@@ -38,7 +40,6 @@ MODEL_NAME = r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"
 EXTENSION = r"^[a-z][a-z0-9-]{0,62}$"
 VERSION = r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$"
 TOOL_ID = r"^[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9_-]{1,64}$"
-CURRENCY = r"^[A-Z]{3}$"
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 MAX_NAME_LENGTH = 120
@@ -58,16 +59,6 @@ Name = Annotated[str, StringConstraints(min_length=1, max_length=MAX_NAME_LENGTH
 ToolId = Annotated[str, StringConstraints(pattern=TOOL_ID)]
 
 
-def _decimal(value: Any) -> Any:
-    """A number as the exact decimal of the digits it was written with; a float is taken by what it prints.
-
-    Anything else is left as it is, for the model to refuse.
-    """
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return value
-    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
-
-
 def canonical_number(value: Decimal) -> int | float:
     """The canonical form of a number, as the statute reads it back: a whole number is an int, any other a float."""
     return int(value) if value == value.to_integral_value() else float(value)
@@ -75,14 +66,14 @@ def canonical_number(value: Decimal) -> int | float:
 
 Number = Annotated[
     Decimal,
-    BeforeValidator(_decimal),
+    BeforeValidator(exact_decimal),
     PlainSerializer(canonical_number, return_type=int | float),
     WithJsonSchema({"type": "number"}),
 ]
 Monthly = Annotated[
     Decimal,
     Field(gt=0, lt=MAX_MONTHLY, decimal_places=MONTHLY_DECIMALS),
-    BeforeValidator(_decimal),
+    BeforeValidator(exact_decimal),
     PlainSerializer(canonical_number, return_type=int | float),
     WithJsonSchema({"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": int(MAX_MONTHLY)}),
 ]

@@ -87,7 +87,7 @@ def test_runs_without_a_database_exits_with_2(capsys):
 def test_runs_migrates_and_starts_the_loop_with_the_kagent_of_the_settings(empty_engine, database_url, worker):
     assert main(["runs"], environ(database_url)) == 0
     with empty_engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0011"
+        assert connection.execute(text("SELECT version_num FROM kompany.alembic_version")).scalar_one() == "0012"
     ((engine, kagent, sandboxes, settings, door, stop),) = worker
     assert (settings.namespace, settings.ready_timeout) == ("agents", 120)
     door()
