@@ -609,3 +609,83 @@ exchange_rate = Table(
     CheckConstraint("base <> quote"),
     UniqueConstraint("base", "quote", "valid_from"),
 )
+
+# Mirrors the migration; the comments on what is not a foreign key, and why, live there.
+task = Table(
+    "task",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("organization_id", Uuid, ForeignKey(organization.c.id, ondelete="CASCADE"), nullable=False),
+    Column("title", Text, nullable=False),
+    Column("description", Text, nullable=False),
+    Column("agent_id", Text, nullable=False),
+    Column("phase_id", Text),
+    Column("state", Text, nullable=False),
+    Column("state_since", DateTime(timezone=True), nullable=False),
+    Column("code", Text),
+    Column("request", Text),
+    Column("note", Text),
+    Column("plan_run_id", Uuid),
+    Column("created_by", Uuid, ForeignKey(account.c.id), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("id", "organization_id", "agent_id"),
+    CheckConstraint("char_length(title) BETWEEN 1 AND 200"),
+    CheckConstraint("char_length(description) <= 20000"),
+    CheckConstraint(f"agent_id {ID}"),
+    CheckConstraint(f"phase_id {ID}"),
+    CheckConstraint("state IN ('backlog', 'queued', 'working', 'awaiting_confirmation', 'stopped', 'failed', 'done')"),
+    CheckConstraint("code ~ '^[a-z][a-z_]{0,63}$'"),
+    CheckConstraint("request IN ('begin', 'proceed', 'revise', 'resume', 'retry')"),
+    CheckConstraint("char_length(note) BETWEEN 1 AND 4000"),
+    CheckConstraint("(phase_id IS NULL) = (state = 'backlog')"),
+    CheckConstraint("code IS NULL OR state IN ('queued', 'stopped', 'failed')"),
+    CheckConstraint("code IS NOT NULL OR state NOT IN ('stopped', 'failed')"),
+    CheckConstraint("(request IS NULL) = (state IN ('awaiting_confirmation', 'done'))"),
+    CheckConstraint("note IS NULL OR (request IS NOT NULL AND request IN ('proceed', 'revise'))"),
+    CheckConstraint("request <> 'revise' OR note IS NOT NULL"),
+    CheckConstraint("(plan_run_id IS NOT NULL) = (state = 'awaiting_confirmation')"),
+    Index("task_queue", "state_since", postgresql_where=text("state = 'queued'")),
+    Index(
+        "task_waiting_plans", "organization_id", "agent_id", postgresql_where=text("state = 'awaiting_confirmation'")
+    ),
+)
+
+run = Table(
+    "run",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("task_id", Uuid, nullable=False),
+    Column("organization_id", Uuid, nullable=False),
+    Column("agent_id", Text, nullable=False),
+    Column("phase_id", Text, nullable=False),
+    Column("statute_version", Integer, nullable=False),
+    Column("request", Text, nullable=False),
+    Column("note", Text),
+    Column("started_at", DateTime(timezone=True), nullable=False),
+    Column("stop_code", Text),
+    Column("outcome", Text),
+    Column("code", Text),
+    Column("result", Text),
+    Column("finished_at", DateTime(timezone=True)),
+    UniqueConstraint("id", "task_id"),
+    ForeignKeyConstraint(
+        ["task_id", "organization_id", "agent_id"], [task.c.id, task.c.organization_id, task.c.agent_id], ondelete="CASCADE"
+    ),
+    CheckConstraint(f"phase_id {ID}"),
+    CheckConstraint("statute_version >= 1"),
+    CheckConstraint("request IN ('begin', 'proceed', 'revise', 'resume', 'retry')"),
+    CheckConstraint("char_length(note) BETWEEN 1 AND 4000"),
+    CheckConstraint("stop_code ~ '^[a-z][a-z_]{0,63}$'"),
+    CheckConstraint("outcome IN ('completed', 'failed', 'stopped', 'timed_out')"),
+    CheckConstraint("code ~ '^[a-z][a-z_]{0,63}$'"),
+    CheckConstraint("(outcome IS NULL) = (finished_at IS NULL)"),
+    CheckConstraint("(outcome IS NULL OR outcome = 'completed') = (code IS NULL)"),
+    CheckConstraint("outcome IS NULL OR (outcome = 'stopped') = (stop_code IS NOT NULL)"),
+    CheckConstraint("outcome <> 'completed' OR result IS NOT NULL"),
+    CheckConstraint("result IS NULL OR (outcome IS NOT NULL AND outcome IN ('completed', 'stopped'))"),
+    Index("run_one_per_agent", "organization_id", "agent_id", unique=True, postgresql_where=text("outcome IS NULL")),
+    Index("run_task_id_idx", "task_id"),
+)
+task.append_constraint(
+    ForeignKeyConstraint(["plan_run_id", "id"], [run.c.id, run.c.task_id], name="task_plan_run_fkey", use_alter=True)
+)

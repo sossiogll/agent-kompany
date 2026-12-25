@@ -8,11 +8,12 @@ PACKAGE = "kompany"
 SOURCE = Path(__file__).parents[2] / "src" / PACKAGE
 
 # A module may import its own layer or a lower one, never a higher one.
-LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "costs", "org", "extensions", "runs", "mcp", "api", "cli")
+LAYERS = ("config", "kagent", "storage", "ledger", "catalog", "access", "costs", "org", "tasks", "extensions", "runs", "mcp", "api", "cli")
 
 # What a layer must not import although it sits above it: the API reads the database and never talks to kagent, and the
-# MCP server admits calls from the database alone: it neither applies a statute nor shares anything with the API.
-FORBIDDEN_IMPORTS = {"api": ("kagent", "extensions", "runs", "mcp"), "extensions": ("org",), "mcp": ("runs", "api")}
+# MCP server admits calls from the database alone: it neither applies a statute nor shares anything with the API. The tasks
+# live in the database: what follows a run on kagent is the runs process.
+FORBIDDEN_IMPORTS = {"api": ("kagent", "extensions", "runs", "mcp"), "extensions": ("org", "tasks"), "mcp": ("runs", "api"), "tasks": ("kagent",)}
 
 # What the MCP server takes of kagent: what running a tool needs. Nothing that writes an object or reaches Kubernetes.
 MCP_KAGENT_NAMES = {
@@ -111,7 +112,7 @@ def _read_package() -> dict[str, str]:
 
 def test_package_respects_layers_and_drivers():
     sources = _read_package()
-    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py", "kagent/door.py", "kagent/sandboxes.py", "kagent/objects.py", "kagent/channel.py", "kagent/credential.py", "kagent/sandbox_client.py", "runs/check.py", "runs/rejection.py", "extensions/bridge.py", "extensions/templates.py", "mcp/sandbox.py", "kagent/egress_client.py", "costs/estimate.py", "costs/prices.py"} <= sources.keys()
+    assert {"config.py", "cli.py", "ledger/log.py", "storage/tables.py", "access/passwords.py", "api/app.py", "kagent/client.py", "runs/desired.py", "runs/apply.py", "runs/worker.py", "mcp/admission.py", "mcp/server.py", "mcp/tokens.py", "kagent/identity.py", "kagent/door.py", "kagent/sandboxes.py", "kagent/objects.py", "kagent/channel.py", "kagent/credential.py", "kagent/sandbox_client.py", "runs/check.py", "runs/rejection.py", "extensions/bridge.py", "extensions/templates.py", "mcp/sandbox.py", "kagent/egress_client.py", "costs/estimate.py", "costs/prices.py", "tasks/tasks.py", "tasks/runs.py"} <= sources.keys()
     assert violations(sources) == []
 
 
@@ -188,6 +189,16 @@ def test_checker_keeps_the_costs_below_the_statute():
     assert violations({"costs/estimate.py": "from kompany.org import read_statute"})
     assert violations({"access/owner.py": "from kompany.costs import add_price"})
     assert violations({"org/document.py": "from kompany.costs import CURRENCY"}) == []
+
+
+def test_checker_keeps_the_tasks_above_the_statute_and_apart_from_kagent_and_the_extensions():
+    assert violations({"org/approvals.py": "from kompany.tasks import start_next"})
+    assert violations({"tasks/runs.py": "from kompany.runs import apply_version"})
+    assert violations({"tasks/runs.py": "from kompany.kagent import Kagent"})
+    assert violations({"extensions/bridge.py": "from kompany.tasks import get_task"})
+    assert violations({"tasks/runs.py": "from kompany import ledger\nfrom kompany.org import read_statute"}) == []
+    assert violations({"runs/worker.py": "from kompany.tasks import start_next"}) == []
+    assert violations({"api/routes.py": "from kompany.tasks import create_task"}) == []
 
 
 def test_checker_keeps_kagent_apart_from_the_statute_and_the_database():
